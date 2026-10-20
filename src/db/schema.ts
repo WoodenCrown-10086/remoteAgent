@@ -100,3 +100,20 @@ export const agentTasks = sqliteTable(
 
 export type AgentTask = typeof agentTasks.$inferSelect;
 export type NewAgentTask = typeof agentTasks.$inferInsert;
+
+// ── interview_settings 面试提醒配置表（单例，id 恒为 1）──
+
+export const interviewSettings = sqliteTable('interview_settings', {
+  id: integer('id').primaryKey().default(1),
+  username: text('username').notNull().default(''),
+  apiKey: text('api_key').notNull().default(''),
+  reminderHour: integer('reminder_hour').notNull().default(9),
+  remindDayBefore: integer('remind_day_before').notNull().default(1),
+  remindSameDay: integer('remind_same_day').notNull().default(1),
+  enabled: integer('enabled').notNull().default(0),
+  lastRemindDate: text('last_remind_date'),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export type InterviewSettings = typeof interviewSettings.$inferSelect;
+export type NewInterviewSettings = typeof interviewSettings.$inferInsert;

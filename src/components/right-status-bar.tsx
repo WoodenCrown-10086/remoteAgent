@@ -1,6 +1,6 @@
 'use client';
 
-import { Box, ScrollText, Terminal, KeyRound, Trash2, Loader2, BookOpen } from 'lucide-react';
+import { Box, ScrollText, Terminal, KeyRound, Trash2, Loader2, BookOpen, CalendarClock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
@@ -11,7 +11,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
-export type PanelKey = 'sandbox' | 'logs' | 'terminal' | 'apikey' | 'skills';
+export type PanelKey = 'sandbox' | 'logs' | 'terminal' | 'apikey' | 'skills' | 'interview';
 
 interface Props {
   activePanel: PanelKey | null;
@@ -117,6 +117,12 @@ export default function RightStatusBar({
           icon={<BookOpen size={15} />}
           active={activePanel === 'skills'}
           onClick={() => onPanelChange('skills')}
+        />
+        <StatusButton
+          label="面试"
+          icon={<CalendarClock size={15} />}
+          active={activePanel === 'interview'}
+          onClick={() => onPanelChange('interview')}
         />
 
         <Separator className="mx-2 my-1" />

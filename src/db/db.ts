@@ -3,7 +3,7 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import * as schema from './schema';
 import { eq, desc, and, gt, lt, isNotNull } from 'drizzle-orm';
 import { v4 as uuid } from 'uuid';
-import type { Session, NewSession, Message, NewMessage, AgentTask } from './schema';
+import type { Session, NewSession, Message, NewMessage, AgentTask, InterviewSettings } from './schema';
 
 // ── 数据库文件路径 ──
 const DB_PATH =
@@ -134,6 +134,18 @@ export async function initDb() {
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_agent_tasks_session ON agent_tasks(session_id);
+
+    CREATE TABLE IF NOT EXISTS interview_settings (
+      id INTEGER PRIMARY KEY DEFAULT 1,
+      username TEXT NOT NULL DEFAULT '',
+      api_key TEXT NOT NULL DEFAULT '',
+      reminder_hour INTEGER NOT NULL DEFAULT 9,
+      remind_day_before INTEGER NOT NULL DEFAULT 1,
+      remind_same_day INTEGER NOT NULL DEFAULT 1,
+      enabled INTEGER NOT NULL DEFAULT 0,
+      last_remind_date TEXT,
+      updated_at TEXT NOT NULL
+    );
   `);
   // 兼容旧库：补充 summary / summary_tokens 列（若不存在）
   try {
@@ -456,4 +468,43 @@ export async function getAgentTasks(sessionId: string): Promise<AgentTask[]> {
 export async function clearAgentTasks(sessionId: string): Promise<void> {
   const db = getDb();
   await db.delete(schema.agentTasks).where(eq(schema.agentTasks.sessionId, sessionId));
+}
+
+// ── interview_settings 面试提醒配置（单例，id=1）──
+
+export async function getInterviewSettings(): Promise<InterviewSettings | undefined> {
+  const db = getDb();
+  const rows = await db.select().from(schema.interviewSettings).limit(1);
+  return rows[0];
+}
+
+export async function saveInterviewSettings(input: {
+  username: string;
+  apiKey: string;
+  reminderHour: number;
+  remindDayBefore: boolean;
+  remindSameDay: boolean;
+  enabled: boolean;
+}): Promise<void> {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const row = {
+    username: input.username,
+    apiKey: input.apiKey,
+    reminderHour: input.reminderHour,
+    remindDayBefore: input.remindDayBefore ? 1 : 0,
+    remindSameDay: input.remindSameDay ? 1 : 0,
+    enabled: input.enabled ? 1 : 0,
+    lastRemindDate: null,
+    updatedAt: now,
+  };
+  const existing = await getInterviewSettings();
+  if (existing) {
+    await db
+      .update(schema.interviewSettings)
+      .set(row)
+      .where(eq(schema.interviewSettings.id, 1));
+  } else {
+    await db.insert(schema.interviewSettings).values({ id: 1, ...row });
+  }
 }
