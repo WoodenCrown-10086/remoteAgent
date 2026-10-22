@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CalendarClock, Eye, EyeOff, Check, Loader2, KeyRound } from 'lucide-react';
+import { CalendarClock, Eye, EyeOff, Check, Loader2, KeyRound, Send } from 'lucide-react';
 
 /**
  * 面试提醒配置面板
@@ -25,6 +25,8 @@ export default function InterviewSettings() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [showPwd, setShowPwd] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -81,6 +83,32 @@ export default function InterviewSettings() {
       setError(e instanceof Error ? e.message : '保存失败');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const test = async () => {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = await fetch('/api/interview-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'test' }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setTestResult({ ok: false, text: d.error || '测试失败' });
+        return;
+      }
+      const parts = [
+        `${d.interview?.ok ? '✅' : '❌'} 面试看板：${d.interview?.message || '无返回'}`,
+        `${d.qq?.ok ? '✅' : '❌'} QQ机器人：${d.qq?.message || '无返回'}`,
+      ];
+      setTestResult({ ok: !!(d.interview?.ok && d.qq?.ok), text: parts.join('\n') });
+    } catch (e) {
+      setTestResult({ ok: false, text: e instanceof Error ? e.message : '测试失败' });
+    } finally {
+      setTesting(false);
     }
   };
 
@@ -191,6 +219,25 @@ export default function InterviewSettings() {
         )}
         保存
       </button>
+
+      {/* 测试连通性：认证成功后可用 */}
+      <button
+        type="button"
+        onClick={test}
+        disabled={!configured || testing}
+        className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-blue-200 px-4 py-2 text-sm text-blue-600 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+        title={configured ? '发送一条测试消息到 QQ，验证整条链路' : '请先保存账号密码完成认证'}
+      >
+        {testing ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+        {configured ? '测试连通性' : '认证后可用'}
+      </button>
+      {testResult && (
+        <p
+          className={`mt-2 whitespace-pre-line text-xs ${testResult.ok ? 'text-green-600' : 'text-red-500'}`}
+        >
+          {testResult.text}
+        </p>
+      )}
     </div>
   );
 }

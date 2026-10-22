@@ -1,4 +1,5 @@
 import { initDb, getInterviewSettings, saveInterviewSettings } from '@/db/db';
+import { sendC2CMessage } from '@/lib/qq-bot';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,7 @@ export async function GET() {
 export async function POST(req: Request) {
   await initDb();
   const body = (await req.json().catch(() => ({}))) as {
+    action?: string;
     username?: string;
     password?: string;
     reminderHour?: number;
@@ -37,6 +39,11 @@ export async function POST(req: Request) {
     remindSameDay?: boolean;
     enabled?: boolean;
   };
+
+  // 测试连通性：测面试看板 + 发 QQ 测试消息
+  if (body.action === 'test') {
+    return handleTest();
+  }
 
   const username = (body.username ?? '').toString().trim();
   const password = (body.password ?? '').toString();
@@ -87,4 +94,49 @@ export async function POST(req: Request) {
   });
 
   return Response.json({ ok: true });
+}
+
+// ── 测试连通性 ──
+async function handleTest() {
+  const s = await getInterviewSettings();
+  if (!s?.apiKey) {
+    return Response.json({ error: '尚未认证：请先填写账号密码并保存' }, { status: 400 });
+  }
+
+  const interview = { ok: false, message: '', count: 0 };
+  const qq = { ok: false, message: '' };
+
+  // 1. 测面试看板
+  try {
+    const res = await fetch(`${INTERVIEW_API_BASE}/api/interviews/upcoming?days=7`, {
+      headers: { 'X-API-Key': s.apiKey },
+    });
+    if (res.ok) {
+      const list = await res.json();
+      const count = Array.isArray(list) ? list.length : 0;
+      interview.ok = true;
+      interview.count = count;
+      interview.message = `连接成功，未来 7 天 ${count} 条面试`;
+    } else {
+      interview.message = `面试看板返回 HTTP ${res.status}`;
+    }
+  } catch (e) {
+    interview.message = `无法连接面试看板：${e instanceof Error ? e.message : String(e)}`;
+  }
+
+  // 2. 测 QQ 机器人
+  const openid = process.env.QQ_BOT_OPENID;
+  if (!openid) {
+    qq.message = '未配置 QQ_BOT_OPENID';
+  } else {
+    try {
+      await sendC2CMessage(openid, '✅ [面试提醒] 连通性测试成功：面试看板 + QQ 机器人链路正常');
+      qq.ok = true;
+      qq.message = '测试消息已发送到 QQ';
+    } catch (e) {
+      qq.message = `QQ 发送失败：${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+
+  return Response.json({ interview, qq });
 }
