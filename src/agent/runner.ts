@@ -55,6 +55,9 @@ export function runAgent(params: RunAgentParams): ReadableStream {
   let streamClosed = false;
   // 流未就绪（前端尚未开始读）前，子 Agent 事件的积压队列
   const pendingSubEvents: SSEEvent[] = [];
+  // 主 Agent 事件（init 等）在 SSE 监听器挂上前也可能先 emit —— 同样要积压，
+  // 否则会丢 init（sessionId/sandboxId）、甚至早到的 text/step 事件（评测 T1 发现）。
+  const pendingMainEvents: SSEEvent[] = [];
 
   // 子 Agent 事件实时推送：orchestrator 产生事件后立即转发，不再积压等待主 Agent 事件
   const pushSubEvent = (ev: Record<string, unknown>) => {
@@ -76,7 +79,12 @@ export function runAgent(params: RunAgentParams): ReadableStream {
     if (agentRole) enriched.agentRole = agentRole;
     // 携带持久化 sequence，供前端增量轮询去重（SSE 实时消息也更新游标）
     (enriched as Record<string, unknown>).sequence = sequence;
-    for (const l of listeners) l(enriched);
+    if (listeners.size === 0) {
+      // SSE 监听器还没挂上（readable stream start 前）：先积压，start() 时补发
+      if (!streamClosed) pendingMainEvents.push(enriched);
+    } else {
+      for (const l of listeners) l(enriched);
+    }
     context.onPersist(enriched, sequence++);
   };
 
@@ -147,7 +155,11 @@ export function runAgent(params: RunAgentParams): ReadableStream {
       };
       listeners.add(listener);
 
-      // 补发流就绪前积压的子 Agent 事件（避免极端竞态下丢失）
+      // 补发流就绪前积压的主 Agent 事件（init 等）与子 Agent 事件（避免竞态丢失）
+      for (const ev of pendingMainEvents) {
+        for (const l of listeners) l(ev);
+      }
+      pendingMainEvents.length = 0;
       for (const ev of pendingSubEvents) {
         for (const l of listeners) l(ev);
       }

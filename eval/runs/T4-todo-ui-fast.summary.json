@@ -1,0 +1,131 @@
+{
+  "id": "T4-todo-ui-fast",
+  "name": "Vite + React 待办页面 · 快速模式",
+  "mode": null,
+  "status": "ok",
+  "error": null,
+  "startedAt": "2026-12-25T14:40:32.702Z",
+  "finishedAt": "2026-12-25T14:47:39.860Z",
+  "durationMs": 427150,
+  "sessionId": null,
+  "sandboxId": null,
+  "eventCount": 10331,
+  "byType": {
+    "step_start": 53,
+    "reasoning_start": 32,
+    "reasoning_delta": 8263,
+    "reasoning_end": 32,
+    "tool_call": 61,
+    "phase": 3,
+    "agent_start": 1,
+    "text": 1769,
+    "tool_result": 61,
+    "step_finish": 53,
+    "done": 2,
+    "agent_finish": 1
+  },
+  "agentStarts": [
+    {
+      "agentId": "coder-1",
+      "agentRole": "coder"
+    }
+  ],
+  "agentFinishes": [
+    {
+      "agentId": "coder-1",
+      "status": "passed"
+    }
+  ],
+  "distinctAgents": [
+    "coder-1"
+  ],
+  "agentRoles": [
+    "coder"
+  ],
+  "steps": {
+    "main": 2,
+    "coder-1": 51
+  },
+  "totalSteps": 53,
+  "phases": [
+    {
+      "t": 4341,
+      "phase": "coding",
+      "status": "running"
+    },
+    {
+      "t": 415276,
+      "phase": "testing",
+      "status": "running"
+    },
+    {
+      "t": 424091,
+      "phase": "testing",
+      "status": "passed"
+    }
+  ],
+  "toolCalls": {
+    "dispatch": 1,
+    "execute_command": 31,
+    "write_file": 18,
+    "edit_file": 5,
+    "read_file": 2,
+    "screenshot": 2,
+    "get_service_url": 1,
+    "report_artifact": 1
+  },
+  "totalToolCalls": 61,
+  "finalTextLength": 1389,
+  "finalText": "已完成，验证门禁通过 ✅\n\n## 交付内容\n\n| 文件 | 说明 |\n|---|---|\n| `package.json` / `vite.config.js` / `index.html` | Vite 6 + React 18 工程配置（含 vitest jsdom 配置、dev server `host`/`allowedHosts`） |\n| `src/main.jsx` / `src/index.css` | 入口 + 全局样式（中文字体栈、reset、focus-visible） |\n| `src/App.jsx` / `src/App.css` | `useState` 管理 todos，`crypto.randomUUID()` 生成稳定 id；新增/切换/删除；统计“共 N 项，已完成 M 项”+ 进度条；空状态提示；卡片居中、hover/focus 态、480px/360px 窄屏适配、`prefers-reduced-motion` |\n| `src/components/TodoInput.jsx` | 受控输入，回车或点“添加”提交，`trim()` 后为空不添加，提交后清空并保持焦点 |\n| `src/components/TodoItem.jsx` | 自定义 checkbox（label 关联真实 input，可键盘操作），完成态删除线 + 变淡，删除按钮 |\n| `src/App.test.jsx` / `src/test/setup.js` | Vitest + Testing Library 单测 8 条 |\n| `README.md` / `.gitignore` / `dev.log` / `dev.pid` | 说明、忽略规则、dev 日志与 PID |\n| `screenshots/*.png` | 空状态 / 有数据 / 360px 窄屏 真实 Chromium 截图 |\n\n## 运行结果\n\n- `npm run build` ✅ 通过（`index-*.js 147.45 kB`，`index-*.css 7.31 kB`，无报错）\n- `npm test` ✅ **8 passed (8)**：空状态与统计、按钮/回车添加、空内容与纯空格拦截、焦点保持、id 唯一、勾选完成态样式与统计联动、删除、删空回到空状态\n- 真实浏览器交互验证 ✅：添加 3 条 → “共 3 项，已完成 1 项” → 删除 1 条 → “共 2 项，已完成 1 项”，控制台无错误，1280px/360px 无横向溢出\n\n## 访问地址\n\n- 沙箱内：**http://localhost:5173**\n- 公网（e2b 域名）：**https://5173-in8oihekucjgksyt52qcs.e2b.app**\n- 状态：dev server 正在运行（PID 见 `dev.pid`，日志 `dev.log`），`curl -sI` 返回 `200 OK`\n\n```bash\n# 重启\nkill \"$(cat dev.pid)\"\nnohup npm run dev -- --host 0.0.0.0 --port 5173 > dev.log 2>&1 & echo $! > dev.pid\n```",
+  "errors": [],
+  "usage": [
+    {
+      "inputTokens": 2101054,
+      "inputTokenDetails": {
+        "noCacheTokens": 140478,
+        "cacheReadTokens": 1960576
+      },
+      "outputTokens": 23631,
+      "outputTokenDetails": {
+        "textTokens": 15536,
+        "reasoningTokens": 8095
+      },
+      "totalTokens": 2124685
+    },
+    {
+      "inputTokens": 5497,
+      "inputTokenDetails": {
+        "noCacheTokens": 2553,
+        "cacheReadTokens": 2944
+      },
+      "outputTokens": 1413,
+      "outputTokenDetails": {
+        "textTokens": 1245,
+        "reasoningTokens": 168
+      },
+      "totalTokens": 6910
+    }
+  ],
+  "checks": [
+    {
+      "label": "派了 coder",
+      "pass": true,
+      "detail": "role=coder"
+    },
+    {
+      "label": "验证阶段通过",
+      "pass": true,
+      "detail": "phase=testing"
+    },
+    {
+      "label": "无 error 事件",
+      "pass": true,
+      "detail": "errors=0"
+    },
+    {
+      "label": "给出了访问地址",
+      "pass": true,
+      "detail": "values=[\".e2b.app\",\"http\"]"
+    }
+  ]
+}

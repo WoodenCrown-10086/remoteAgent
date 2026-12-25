@@ -1,0 +1,77 @@
+[
+  {
+    "id": "T1-qa-fast",
+    "name": "纯问答（event loop）· 快速模式",
+    "mode": "fast",
+    "prompt": "用两三句话解释一下 Node.js 的 event loop（事件循环）是什么。",
+    "timeoutMs": 300000,
+    "checks": [
+      { "type": "noAgentStart", "label": "不派子 Agent（直接回答）" },
+      { "type": "noErrors", "label": "无 error 事件" },
+      { "type": "finalTextIncludesAny", "values": ["事件循环", "event loop"], "label": "回答提到事件循环" }
+    ]
+  },
+  {
+    "id": "T2-static-server-fast",
+    "name": "启动静态 HTTP 服务 · 快速模式",
+    "mode": "fast",
+    "prompt": "在沙箱里启动一个静态 HTTP 服务（端口 3000），访问它应该返回一句 hello world。请告诉我最终可访问的地址。",
+    "timeoutMs": 900000,
+    "checks": [
+      { "type": "hasAgentRole", "role": "coder", "label": "派了 coder" },
+      { "type": "phasePassed", "phase": "testing", "label": "验证阶段通过" },
+      { "type": "noErrors", "label": "无 error 事件" },
+      { "type": "finalTextIncludesAny", "values": [".e2b.app", "http"], "label": "给出了访问地址" }
+    ]
+  },
+  {
+    "id": "T3-function-test-fast",
+    "name": "函数 + vitest 单测 · 快速模式",
+    "mode": "fast",
+    "prompt": "在沙箱里写一个 JavaScript 函数 flatten(arr)：把嵌套数组扁平化（可以指定深度）。写 vitest 单测并运行通过，最后告诉我测试结果。",
+    "timeoutMs": 1500000,
+    "checks": [
+      { "type": "hasAgentRole", "role": "coder", "label": "派了 coder" },
+      { "type": "phasePassed", "phase": "testing", "label": "验证阶段通过" },
+      { "type": "noErrors", "label": "无 error 事件" },
+      { "type": "finalTextIncludesAny", "values": ["通过", "pass", "测试"], "label": "总结了测试结果" }
+    ]
+  },
+  {
+    "id": "T4-todo-ui-fast",
+    "name": "Vite + React 待办页面 · 快速模式",
+    "mode": "fast",
+    "prompt": "用 Vite + React 写一个简单的待办清单页面（可以添加、勾选完成、删除），启动 dev server，确认页面能访问，并告诉我访问地址。",
+    "timeoutMs": 1500000,
+    "checks": [
+      { "type": "hasAgentRole", "role": "coder", "label": "派了 coder" },
+      { "type": "phasePassed", "phase": "testing", "label": "验证阶段通过" },
+      { "type": "noErrors", "label": "无 error 事件" },
+      { "type": "finalTextIncludesAny", "values": [".e2b.app", "http"], "label": "给出了访问地址" }
+    ]
+  },
+  {
+    "id": "T5-static-server-full",
+    "name": "启动静态 HTTP 服务 · 完整模式（对照）",
+    "mode": "full",
+    "prompt": "在沙箱里启动一个静态 HTTP 服务（端口 3000），访问它应该返回一句 hello world。请告诉我最终可访问的地址。",
+    "timeoutMs": 2700000,
+    "checks": [
+      { "type": "hasAgentRole", "role": "coder", "label": "派了 coder" },
+      { "type": "phasePassed", "phase": "testing", "label": "验证阶段通过" },
+      { "type": "noErrors", "label": "无 error 事件" }
+    ]
+  },
+  {
+    "id": "T6-doudizhu-fast",
+    "name": "斗地主小游戏 · 快速模式（复杂任务）",
+    "mode": "fast",
+    "prompt": "用单个 HTML 文件写一个能玩的斗地主小游戏（简化规则即可：3 人发牌、叫地主、出牌/过牌、胜负判定），保存为 doudizhu.html，让用户可以直接在浏览器打开玩。",
+    "timeoutMs": 1800000,
+    "checks": [
+      { "type": "hasAgentRole", "role": "coder", "label": "派了 coder" },
+      { "type": "phasePassed", "phase": "testing", "label": "验证阶段通过" },
+      { "type": "noErrors", "label": "无 error 事件" }
+    ]
+  }
+]

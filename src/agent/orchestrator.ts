@@ -66,8 +66,8 @@ export interface OrchestratorOpts {
   emit: (data: Record<string, unknown>) => void;
   /** 门禁验证脚本：检查产物真实存在/就绪 */
   gateVerify?: (report: AgentReport) => Promise<{ ok: boolean; reason?: string }>;
-  /** 测试门禁：coder 批次门禁通过后再跑一次真实测试（exit code 0 才算过） */
-  testGate?: () => Promise<{ ok: boolean; reason?: string }>;
+  /** 验证阶段：coder 批次产出门禁通过后、reviewer 之前自动执行（分层验证 / 按需） */
+  testGate?: (ctx: { artifacts: string[]; tasks: string[] }) => Promise<{ ok: boolean; reason?: string }>;
 }
 
 export class Orchestrator {
@@ -162,7 +162,37 @@ export class Orchestrator {
       };
     });
     const gated = await this.runGate(reports);
-    // 如果刚才在门禁里跑过「测试门禁」，保留 testing 阶段结果，不要用编码/评估的 passed 覆盖它
+
+    // 「验证」独立阶段（在 coder 与 reviewer 之间）：coder 批次产出门禁通过后，自动跑分层验证
+    const coderReports = reports.filter((r) => r.role === 'coder');
+    if (role === 'coder' && gated.gatePassed && this.opts.testGate && coderReports.length > 0) {
+      this.emitPhase('testing', 'running');
+      try {
+        const tv = await this.opts.testGate({
+          artifacts: coderReports.flatMap((r) => r.artifacts || []),
+          tasks: coderReports.map((r) => r.task),
+        });
+        this.emitPhase(
+          'testing',
+          tv.ok ? 'passed' : 'failed',
+          tv.ok ? undefined : (tv.reason || '').slice(0, 300),
+        );
+        if (!tv.ok) {
+          gated.gatePassed = false;
+          gated.gateFailures.push(`验证阶段未通过: ${tv.reason || '验证失败'}`);
+          for (const r of coderReports) {
+            r.gatePassed = false;
+            r.gateReason = tv.reason;
+          }
+        }
+      } catch (e: any) {
+        gated.gatePassed = false;
+        gated.gateFailures.push(`验证阶段异常: ${e?.message || e}`);
+        this.emitPhase('testing', 'failed', String(e?.message || e).slice(0, 300));
+      }
+    }
+
+    // 若刚跑过「验证」阶段，保留 testing 的阶段结果，不要用编码阶段的 passed 覆盖它
     if (this.lastPhase !== 'testing') {
       this.emitPhase(phase, gated.gatePassed ? 'passed' : 'failed');
     }
@@ -263,31 +293,6 @@ export class Orchestrator {
         }
       } else {
         r.gatePassed = true;
-      }
-    }
-
-    // 测试门禁：本批包含 coder 且前面的门禁都通过时，跑一次真实测试（exit code 必须是 0）
-    const coderReports = reports.filter((r) => r.role === 'coder');
-    if (
-      this.opts.testGate &&
-      coderReports.length > 0 &&
-      failures.length === 0 &&
-      coderReports.every((r) => r.status === 'passed' && r.gatePassed !== false)
-    ) {
-      this.emitPhase('testing', 'running');
-      try {
-        const tv = await this.opts.testGate();
-        this.emitPhase('testing', tv.ok ? 'passed' : 'failed', tv.ok ? undefined : (tv.reason || '').slice(0, 300));
-        if (!tv.ok) {
-          for (const r of coderReports) {
-            r.gatePassed = false;
-            r.gateReason = tv.reason;
-          }
-          failures.push(`测试门禁未通过: ${tv.reason || '测试失败'}`);
-        }
-      } catch (e: any) {
-        failures.push(`测试门禁异常: ${e?.message || e}`);
-        this.emitPhase('testing', 'failed', String(e?.message || e).slice(0, 300));
       }
     }
 
@@ -434,7 +439,9 @@ export class Orchestrator {
               task: node.task,
               // 缺 skill 或外部标记 failed 时如实记录 failed，避免覆盖为 passed
               status: incomplete || node.status === 'failed' ? 'failed' : 'passed',
-              summary: summary.slice(0, 200),
+              // summary 放宽到 600 字：之前 200 字会把 coder 总结里的「访问地址」等关键信息截掉，
+              // 导致主 Agent 拿不到公网 URL 而在最终回复里写 localhost（评测 T2 发现）。
+              summary: summary.slice(0, 600),
               artifacts: [...artifacts],
               missingSkills: [...missingSkills],
               report: summary,

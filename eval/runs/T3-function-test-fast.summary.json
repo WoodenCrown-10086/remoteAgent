@@ -1,0 +1,127 @@
+{
+  "id": "T3-function-test-fast",
+  "name": "函数 + vitest 单测 · 快速模式",
+  "mode": null,
+  "status": "ok",
+  "error": null,
+  "startedAt": "2026-12-25T14:39:30.224Z",
+  "finishedAt": "2026-12-25T14:40:25.856Z",
+  "durationMs": 55630,
+  "sessionId": null,
+  "sandboxId": null,
+  "eventCount": 1971,
+  "byType": {
+    "step_start": 10,
+    "reasoning_start": 4,
+    "reasoning_delta": 1021,
+    "reasoning_end": 4,
+    "tool_call": 9,
+    "phase": 3,
+    "agent_start": 1,
+    "text": 897,
+    "tool_result": 9,
+    "step_finish": 10,
+    "done": 2,
+    "agent_finish": 1
+  },
+  "agentStarts": [
+    {
+      "agentId": "coder-1",
+      "agentRole": "coder"
+    }
+  ],
+  "agentFinishes": [
+    {
+      "agentId": "coder-1",
+      "status": "passed"
+    }
+  ],
+  "distinctAgents": [
+    "coder-1"
+  ],
+  "agentRoles": [
+    "coder"
+  ],
+  "steps": {
+    "main": 2,
+    "coder-1": 8
+  },
+  "totalSteps": 10,
+  "phases": [
+    {
+      "t": 4422,
+      "phase": "coding",
+      "status": "running"
+    },
+    {
+      "t": 46321,
+      "phase": "testing",
+      "status": "running"
+    },
+    {
+      "t": 52930,
+      "phase": "testing",
+      "status": "passed"
+    }
+  ],
+  "toolCalls": {
+    "dispatch": 1,
+    "execute_command": 4,
+    "write_file": 3,
+    "report_artifact": 1
+  },
+  "totalToolCalls": 9,
+  "finalTextLength": 737,
+  "finalText": "已完成，验证校验通过。\n\n## 交付文件\n| 文件 | 说明 |\n|---|---|\n| `flatten.js` | 实现，具名导出 `flatten`，并提供默认导出 |\n| `flatten.test.js` | vitest 单测，26 个用例 |\n| `package.json` | `\"type\": \"module\"`、`scripts.test = \"vitest run\"`、devDependencies 含 vitest 4.1.12 |\n| `package-lock.json` | 安装 vitest 时生成 |\n\n## 函数签名\n```js\nexport function flatten(arr, depth = Infinity)\n```\n- 语义与 `Array.prototype.flat` 保持一致：默认完全扁平化；`depth=0` 返回浅拷贝；负值视为 0；非整数向零截断（`1.9 → 1`，`NaN → 0`）\n- 非数组输入报 `TypeError`；只展开真正的数组，字符串、对象原样保留\n- 不修改原数组；稀疏数组中的空洞跳过\n- 显式栈迭代实现（非递归），深层嵌套也不会导致调用栈溢出\n\n## 测试运行结果\n```\n✓ flatten.test.js (26 tests) 12ms\n\nTest Files  1 passed (1)\n     Tests  26 passed (26)\n  Duration  223ms\n```\n`npx vitest run` 与 `npm test` 均以 exit code 0 通过：**26 个用例全部通过，0 个失败**。本次交付为纯库和单测，未启动 Web 服务。",
+  "errors": [],
+  "usage": [
+    {
+      "inputTokens": 61908,
+      "inputTokenDetails": {
+        "noCacheTokens": 2644,
+        "cacheReadTokens": 59264
+      },
+      "outputTokens": 4316,
+      "outputTokenDetails": {
+        "textTokens": 3333,
+        "reasoningTokens": 983
+      },
+      "totalTokens": 66224
+    },
+    {
+      "inputTokens": 4802,
+      "inputTokenDetails": {
+        "noCacheTokens": 1218,
+        "cacheReadTokens": 3584
+      },
+      "outputTokens": 1028,
+      "outputTokenDetails": {
+        "textTokens": 990,
+        "reasoningTokens": 38
+      },
+      "totalTokens": 5830
+    }
+  ],
+  "checks": [
+    {
+      "label": "派了 coder",
+      "pass": true,
+      "detail": "role=coder"
+    },
+    {
+      "label": "验证阶段通过",
+      "pass": true,
+      "detail": "phase=testing"
+    },
+    {
+      "label": "无 error 事件",
+      "pass": true,
+      "detail": "errors=0"
+    },
+    {
+      "label": "总结了测试结果",
+      "pass": true,
+      "detail": "values=[\"通过\",\"pass\",\"测试\"]"
+    }
+  ]
+}

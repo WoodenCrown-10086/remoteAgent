@@ -8,6 +8,9 @@ export interface DispatchBatchResult {
     role: string;
     status: string;
     summary: string;
+    /** 子 Agent 完整报告（截断 4000 字），主 Agent 汇总最终答复用 */
+    report?: string;
+    artifacts?: string[];
     gatePassed?: boolean;
     gateReason?: string;
   }>;
@@ -70,6 +73,9 @@ export function createDispatchTool(
             role: r.role,
             status: r.status,
             summary: r.summary,
+            // 完整 report 也让主 Agent 看到（截 4000 字），否则最终总结会缺「访问地址」等关键信息
+            report: (r.report || '').slice(0, 4000),
+            artifacts: r.artifacts ?? [],
             gatePassed: r.gatePassed,
             gateReason: r.gateReason,
           })),

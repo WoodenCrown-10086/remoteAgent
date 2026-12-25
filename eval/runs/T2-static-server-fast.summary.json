@@ -1,0 +1,129 @@
+{
+  "id": "T2-static-server-fast",
+  "name": "启动静态 HTTP 服务 · 快速模式",
+  "mode": null,
+  "status": "ok",
+  "error": null,
+  "startedAt": "2026-12-25T14:38:10.102Z",
+  "finishedAt": "2026-12-25T14:39:11.883Z",
+  "durationMs": 61779,
+  "sessionId": null,
+  "sandboxId": null,
+  "eventCount": 1728,
+  "byType": {
+    "step_start": 18,
+    "reasoning_start": 7,
+    "reasoning_delta": 451,
+    "reasoning_end": 7,
+    "text": 1188,
+    "tool_call": 16,
+    "phase": 3,
+    "agent_start": 1,
+    "tool_result": 16,
+    "step_finish": 18,
+    "done": 2,
+    "agent_finish": 1
+  },
+  "agentStarts": [
+    {
+      "agentId": "coder-1",
+      "agentRole": "coder"
+    }
+  ],
+  "agentFinishes": [
+    {
+      "agentId": "coder-1",
+      "status": "passed"
+    }
+  ],
+  "distinctAgents": [
+    "coder-1"
+  ],
+  "agentRoles": [
+    "coder"
+  ],
+  "steps": {
+    "main": 2,
+    "coder-1": 16
+  },
+  "totalSteps": 18,
+  "phases": [
+    {
+      "t": 4984,
+      "phase": "coding",
+      "status": "running"
+    },
+    {
+      "t": 55515,
+      "phase": "testing",
+      "status": "running"
+    },
+    {
+      "t": 58553,
+      "phase": "testing",
+      "status": "passed"
+    }
+  ],
+  "toolCalls": {
+    "dispatch": 1,
+    "execute_command": 8,
+    "write_file": 4,
+    "get_service_url": 1,
+    "screenshot": 1,
+    "report_artifact": 1
+  },
+  "totalToolCalls": 16,
+  "finalTextLength": 892,
+  "finalText": "我会派 coder 在沙箱里搭建并启动这个静态服务。服务已经启动，并通过了验证阶段。\n\n## 交付文件\n| 文件 | 说明 |\n|---|---|\n| `index.html` | 极简静态页，body 输出 `hello world` |\n| `start.sh` | 可重复执行的幂等启动脚本（先检查服务是否在运行、清理残留的 PID、处理端口被占用的情况、用 nohup 在后台启动服务，并反复检查直到就绪） |\n| `server.js` | 未安装 python3 时使用的降级方案（Node 内置 http 模块，包含 MIME 类型设置和路径遍历防护） |\n| `tests/test_server.py` | 快速验证测试，3 个用例全部通过 |\n| `server.pid`、`server.log` | 服务进程号与运行日志 |\n\n## 实现方式\n以 `python3 -m http.server 3000 --bind 0.0.0.0 --directory <项目根>` 作为零依赖的静态服务，在后台常驻运行（PID 1742，PPID=1 已脱离前台）。\n\n## 运行结果\n- `curl -i http://localhost:3000/` → 返回 **HTTP 200 OK**，响应体包含 `hello world`\n- 使用 `ss -ltnp` 确认服务正在监听 `0.0.0.0:3000`\n- 再次执行 `./start.sh` 时，脚本正确识别出“服务已在运行，跳过启动”\n- 访问 `/../etc/passwd` 返回 404，确认没有路径遍历风险\n\n## 访问地址\n- 沙箱内：**http://localhost:3000/**\n- 对外：**https://3000-ia0eo8zq2lr6het99evyr.e2b.app**\n\n> 提示：对外地址由 coder 子 Agent 在沙箱运行期间实测可达（返回 200）；如果沙箱环境被回收，该链接会失效。届时在项目根目录重新执行 `./start.sh` 即可再次启动服务。",
+  "errors": [],
+  "usage": [
+    {
+      "inputTokens": 125055,
+      "inputTokenDetails": {
+        "noCacheTokens": 4607,
+        "cacheReadTokens": 120448
+      },
+      "outputTokens": 4174,
+      "outputTokenDetails": {
+        "textTokens": 3807,
+        "reasoningTokens": 367
+      },
+      "totalTokens": 129229
+    },
+    {
+      "inputTokens": 4923,
+      "inputTokenDetails": {
+        "noCacheTokens": 1979,
+        "cacheReadTokens": 2944
+      },
+      "outputTokens": 1057,
+      "outputTokenDetails": {
+        "textTokens": 973,
+        "reasoningTokens": 84
+      },
+      "totalTokens": 5980
+    }
+  ],
+  "checks": [
+    {
+      "label": "派了 coder",
+      "pass": true,
+      "detail": "role=coder"
+    },
+    {
+      "label": "验证阶段通过",
+      "pass": true,
+      "detail": "phase=testing"
+    },
+    {
+      "label": "无 error 事件",
+      "pass": true,
+      "detail": "errors=0"
+    },
+    {
+      "label": "给出了访问地址",
+      "pass": true,
+      "detail": "values=[\".e2b.app\",\"http\"]"
+    }
+  ]
+}

@@ -31,29 +31,6 @@ async function detectPlaywright(sandbox: Sandbox): Promise<'global' | 'local' | 
   }
 }
 
-async function installPlaywright(sandbox: Sandbox): Promise<string | null> {
-  try {
-    const inst = await sandbox.commands.run('npm i -g playwright --no-audit --no-fund', {
-      timeoutMs: 240_000,
-    });
-    if (inst.exitCode !== 0) {
-      return `npm 安装 playwright 失败: ${`${inst.stderr || ''}${inst.stdout || ''}`.slice(-400)}`;
-    }
-    const b = await sandbox.commands.run('playwright install chromium --with-deps', {
-      timeoutMs: 300_000,
-    });
-    if (b.exitCode !== 0) {
-      const b2 = await sandbox.commands.run('playwright install chromium', { timeoutMs: 300_000 });
-      if (b2.exitCode !== 0) {
-        return `playwright 安装 chromium 失败: ${`${b2.stderr || ''}${b2.stdout || ''}`.slice(-400)}`;
-      }
-    }
-    return null;
-  } catch (e: any) {
-    return `安装 playwright 异常: ${e?.message || e}`;
-  }
-}
-
 /**
  * 对沙箱里运行中的页面截图（Playwright headless chromium）。
  *
@@ -122,12 +99,15 @@ export function createScreenshotTool(sandbox: Sandbox) {
         });
       };
 
-      let kind = await detectPlaywright(sandbox);
+      const kind = await detectPlaywright(sandbox);
       if (kind === 'none') {
-        const err = await installPlaywright(sandbox);
-        if (err) return { success: false, message: err };
-        const after = await detectPlaywright(sandbox);
-        kind = after === 'none' ? 'global' : after;
+        // 不再自动 npm i + 下载 Chromium（太重）。靠 E2B 测试模板预装 playwright。
+        return {
+          success: false,
+          message:
+            '沙箱里未安装 playwright（本工具已不再自动安装 Chromium）。' +
+            '请使用 E2B 测试模板（e2b-template/，预装 playwright+chromium）或在项目里安装 playwright 后重试。',
+        };
       }
 
       let res;

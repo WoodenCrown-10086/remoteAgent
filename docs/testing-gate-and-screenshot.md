@@ -1,82 +1,73 @@
 # 测试门禁 · 截图审查 · 测试模板
 
-本次新增的 3 个能力（针对 Agent 的「质量闭环」）：
+> 2026-12-25 更新：验证改造为「分层验证 + 按需」；新增快速模式；见 §0。
 
-## 1. 测试门禁（Test Gate）
+## 0. 分层验证（`src/agent/test-gate.ts`）
 
-**什么时候跑**：主 Agent `dispatch` coder 批次后，`gateVerify`（产物文件存在）通过，且本批报告全部 `passed` 时，
-`Orchestrator.runGate` 调一次 `testGate()`；测试失败 → `gateFailures` 里多一条 → 主 Agent 会重新派 coder 修复。
+`Orchestrator` 在 **coder 批次产物门禁通过后、reviewer 之前** 自动跑一次「验证」阶段（发 `phase: testing`）。
+不再像以前那样每个 coder 批次都要求「必须有测试 + 跑整个测试套件」。
 
-**代码**：
-
-- `src/agent/test-gate.ts` — 自动识别技术栈 + 执行测试
-- `src/agent/orchestrator.ts` — `OrchestratorOpts.testGate`，在 `runGate` 里调用
-- `src/app/api/hello/route.ts` — 把 `runTestGate(sandbox)` 接进 `testGate`
-
-**自动识别顺序**（看 `/home/user` 下的项目根，按浅层优先）：
-
-| 技术栈 | 判定 | 命令 |
+| 级别 | 何时跑 | 做什么 |
 |---|---|---|
-| Node | deps 含 `vitest` | `npx --no-install vitest run` |
-| Node | deps 含 `jest` | `npx --no-install jest --ci --colors=false` |
-| Node | deps 含 `@playwright/test` / `playwright` | `npx --no-install playwright test` |
-| Node | `scripts.test` 不是 "no test specified" | `npm test` |
-| Node | deps 含 `mocha` | `npx --no-install mocha` |
-| Node | 有 `*.test.*` / `*.spec.*` 但没框架 | `node --test` |
-| Python | pyproject/pytest.ini/setup.cfg/requirements 或 test_*.py | `python3 -m pytest -q -p no:cacheprovider` |
-| Go | `go.mod` | `go test ./...` |
-| Rust | `Cargo.toml` | `cargo test --quiet` |
-| Java | `pom.xml` / `build.gradle(.kts)` | `mvn -q -DskipTests=false test` / `./gradlew test` |
-| PHP | `phpunit.xml(.dist)` | `./vendor/bin/phpunit` |
-| Ruby | `Gemfile` | `bundle exec rspec` |
+| **L0 static** | 有 `tsconfig.json` 且本地有 `node_modules/.bin/tsc` | `npx --no-install tsc --noEmit` |
+| **L1 unit** | 检测到测试框架且有测试文件 | vitest / jest / playwright / `scripts.test` / mocha / node:test / pytest / go test / cargo test / maven / gradle / phpunit / rspec |
+| **L2 health** | `ss -tlnH` 有监听端口 | 逐个 `http://127.0.0.1:PORT/` 探活（node fetch，<500 算通） |
+| **L3 e2e** | **UI 相关**（artifacts 是 tsx/jsx/vue/html/css 或 prompt 含 页面/前端…）且 deps 有 playwright 且有测试文件 | `npx --no-install playwright test` |
 
-**要求测试存在**：会先 `find` 测试文件（`*.test.*` / `*.spec.*` / `test_*.py` / `*_test.go` 等）。
-没有测试文件 → 门禁直接失败（提示补单测）。
+- **fail-fast**：已跑的任一层失败 → 整体 `ok:false` → `gateFailures`（含输出 tail）→ 主 Agent 派 coder 修。
+- **按需**：什么都不用跑（比如只是启动服务）→ `ok:true, skipped:true`。
+- **不再强制有测试**：`TEST_GATE_REQUIRE_TESTS` 默认 `0`（设 `1` 才要求必须有测试且真的跑 unit/e2e）。
+- `TEST_GATE_TIMEOUT_MS` 默认 240000。
 
-**环境变量**：
+代码：`src/agent/test-gate.ts`（`runTestGate(sandbox, { artifacts, tasks, prompt })`）；
+`src/agent/orchestrator.ts` 的 `dispatchBatch` 里 `this.opts.testGate({artifacts,tasks})` 调用；
+`src/app/api/hello/route.ts` 的 `testGate` 回调传 `prompt` 并打日志：
 
-| 变量 | 默认 | 说明 |
-|---|---|---|
-| `TEST_GATE_REQUIRE_TESTS` | 1（开） | 设 `0` 表示「没检测到测试就不拦截」 |
-| `TEST_GATE_TIMEOUT_MS` | 240000 | 测试命令超时 |
+```
+[verify] ok=true ran=true skipped=false levels=[unit:pass,health:pass] command=npx --no-install vitest run exit=-
+```
 
-**提示词**（`src/agent/prompts.ts`）已同步：
-- coder：工作流新增「写测试」「前端截图自查」，并新增「测试与截图（门禁会重跑测试）」段落；
-- reviewer：审查要点加「测试覆盖」+ 可用 screenshot；
-- evaluator：检查项加「必须实际运行测试命令，确认 exit 0」+ screenshot。
+## 1. 快速模式（`mode: 'fast'`）
 
-## 2. `screenshot` 工具（截图 + 前端展示）
+```http
+POST /api/hello { "prompt": "...", "mode": "fast" }    // 或 .env 里 AGENT_MODE=fast
+```
 
-- 新工具 `screenshot`（`src/agent/tools/screenshot.ts`），注册在 `createAllSandboxTools`。
-- 入参：`url`（或 `port`，会自动 `sandbox.getHost(port)`）、`path`、`fullPage`、`width`、`height`、`waitMs`。
-- 实现：在沙箱里用 Playwright headless chromium 的 CLI：
-  `playwright screenshot --viewport-size=1280,800 --wait-for-timeout=1500 --timeout=30000 --no-sandbox [--full-page] <url> <path>`
-- 沙箱没装 playwright 时会自动 `npm i -g playwright` + `playwright install chromium --with-deps`（首次较慢；建议用测试模板预装）。
-- 返回 `{ success, imagePath, sandboxId, url, width, height, bytes, message }`。
-- 前端：`tool-call-card.tsx` 支持 `imageUrl`（展开时显示 `<img>`），`agent-app.tsx` 的
-  `toToolCardProps` 对 `screenshot` 结果拼出
-  `/api/sandbox?action=image&sandboxId=...&path=...`。
-- 新增 `/api/sandbox?action=image`：把沙箱里的图片以原始字节返回（`sandbox.files.read(..., {format:'bytes'})`）。
+- 换用 `ORCHESTRATOR_FAST_SYSTEM_PROMPT`：**跳过 3-planner 共识 / reviewer / evaluator**；
+  主 Agent 直接 `dispatch` coder → 自动验证 → 总结。
+- fast 模式不注入 `plan` 工具（避免误调）。
+- 默认（不带 mode）仍是完整模式。
+
+实测（2026-12-25，同一「启动静态 HTTP 服务」题）：
+fast **61.8s / 1 agent / 18 steps** vs full **299.7s / 9 agents / 60 steps** → 约 **4.85×** 提速。
+
+## 2. `screenshot` 工具
+
+- `src/agent/tools/screenshot.ts`，入参：`url` 或 `port`（port → `sandbox.getHost(port)` 自动拼 https）、
+  `path`、`fullPage`、`width`、`height`、`waitMs`。
+- 在沙箱里用 Playwright CLI：`playwright screenshot --viewport-size=W,H --wait-for-timeout=N --timeout=30000 --no-sandbox [--full-page] URL PATH`
+- **不再自动 `npm i -g playwright` / 下载 Chromium**（太慢）：沙箱没装 playwright 时直接返回提示，
+  请用 E2B 测试模板（`e2b-template/`）或在项目里预装。
+- 结果：`{ success, imagePath, sandboxId, url, width, height, bytes, message }`；
+  前端 `tool-call-card.tsx` 展开时用 `<img src="/api/sandbox?action=image&sandboxId=...&path=...">` 展示。
+- `/api/sandbox?action=image` 返回图片原始字节。
 
 ## 3. 测试环境模板（E2B）
 
 - `e2b-template/e2b.Dockerfile`：`node:22-bookworm-slim` + typescript/tsx/pnpm + vitest/jest/
   @playwright/test/playwright + Chromium（`PLAYWRIGHT_BROWSERS_PATH=/ms-playwright`）+ pytest + golang-go。
-- `e2b-template/README.md`：构建方式。
-- `src/app/api/hello/route.ts`：读到 `E2B_SANDBOX_TEMPLATE`（如 `code-agent-test`）就
-  `Sandbox.create(template, opts)`，否则用默认模板。
+- 构建：`e2b template create code-agent-test -d e2b-template/e2b.Dockerfile`
+- `.env.production` 加 `E2B_SANDBOX_TEMPLATE=code-agent-test` → `Sandbox.create(template, opts)`。
 
-```bash
-npm install -g @e2b/cli
-export E2B_API_KEY=e2b_xxx
-cd code-agent
-e2b template create code-agent-test -d e2b-template/e2b.Dockerfile
-# 然后 .env.production 加：
-# E2B_SANDBOX_TEMPLATE=code-agent-test
-```
+## 4. 截图/验证相关 prompt
 
-## 部署清单
+`src/agent/prompts.ts`：
+- coder 工作流：写测试 + 前端截图自查（截图不可用就跳过，**不要自己装 Chromium**）；
+- coder 段落「验证阶段（分层，系统自动执行）」；
+- reviewer 审查要点：测试覆盖 + screenshot；
+- evaluator：有测试时必须实际运行确认 exit 0 + screenshot。
 
-1. 上传新增/修改的源码（见下面清单），`npm run build` → 重启。
-2. （可选但推荐）构建 E2B 模板，并在 `.env.production` 加 `E2B_SANDBOX_TEMPLATE`。
-3. 默认 `TEST_GATE_REQUIRE_TESTS=1`：如果暂时不想强制测试，设 `TEST_GATE_REQUIRE_TESTS=0`。
+## 5. 评测
+
+`eval/` 目录：`run-eval.mjs`、`tasks.json`、`results.json`、`runs/`、`REPORT.md`。
+见 `eval/REPORT.md`（评测报告：方法、结果、问题、证据）。

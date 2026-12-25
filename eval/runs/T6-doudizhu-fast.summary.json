@@ -1,0 +1,137 @@
+{
+  "id": "T6-doudizhu-fast",
+  "name": "斗地主小游戏 · 快速模式（复杂任务）",
+  "mode": "fast",
+  "status": "ok",
+  "error": null,
+  "startedAt": "2026-12-25T14:55:35.519Z",
+  "finishedAt": "2026-12-25T15:01:56.503Z",
+  "durationMs": 380937,
+  "sessionId": "7762dffc-2a1d-41ac-afb4-906befba9eae",
+  "sandboxId": "ibbb56t6pwleeaqrm58pg",
+  "eventCount": 37761,
+  "byType": {
+    "init": 2,
+    "step_start": 29,
+    "reasoning_start": 20,
+    "reasoning_delta": 35603,
+    "reasoning_end": 20,
+    "tool_call": 27,
+    "tool_error": 1,
+    "step_finish": 29,
+    "phase": 3,
+    "agent_start": 1,
+    "text": 1997,
+    "tool_result": 26,
+    "done": 2,
+    "agent_finish": 1
+  },
+  "agentStarts": [
+    {
+      "agentId": "coder-1",
+      "agentRole": "coder"
+    }
+  ],
+  "agentFinishes": [
+    {
+      "agentId": "coder-1",
+      "status": "passed"
+    }
+  ],
+  "distinctAgents": [
+    "coder-1"
+  ],
+  "agentRoles": [
+    "coder"
+  ],
+  "steps": {
+    "main": 3,
+    "coder-1": 26
+  },
+  "totalSteps": 29,
+  "phases": [
+    {
+      "t": 18714,
+      "phase": "coding",
+      "status": "running"
+    },
+    {
+      "t": 374337,
+      "phase": "testing",
+      "status": "running"
+    },
+    {
+      "t": 377469,
+      "phase": "testing",
+      "status": "passed"
+    }
+  ],
+  "toolCalls": {
+    "dispatch": 2,
+    "execute_command": 14,
+    "write_file": 6,
+    "edit_file": 3,
+    "screenshot": 1,
+    "report_artifact": 1
+  },
+  "totalToolCalls": 27,
+  "finalTextLength": 935,
+  "finalText": "已完成，验证已通过。\n\n## 交付文件\n- `doudizhu.html`（约 35 KB，单文件，无外部依赖）：双击即可在浏览器里玩\n- `doudizhu.test.js`（纯 Node 脚本，不需要第三方依赖，用来校验核心逻辑）：`node doudizhu.test.js` → **135 条断言全部通过**\n\n## 实现要点\n- **核心纯函数**（放在 `<script id=\"game-core\">` 内，并用 `/* CORE:START/END */` 标记包裹，方便测试脚本抽取并运行）：`createDeck / shuffleDeck / dealCards / parseCombo / canBeat / findPlays / aiChoose / aiBid`；`new Function` 语法校验已通过\n- **规则**：54 张牌，每人 17 张，另有 3 张底牌；叫地主环节，如果三家都不叫，则直接指定玩家为地主；支持单张、对子、三张、三带一、三带二、顺子、连对、炸弹、王炸；王炸最大，其次是炸弹；两家都过牌后，由最后出牌者获得新一轮自由出牌权；任意一方牌出完即判定胜负（地主与农民阵营）\n- **AI**：如果一手牌能出完，就直接出完；需要跟牌时，出能压住上家的最小牌；如果上家的牌较大，或自己快出完，可以使用炸弹；行动之间加入 520~800ms 延迟\n- **交互**：点击手牌即可选中，另有提示、出牌、过牌、重新开始按钮；在非玩家回合按钮会被禁用；非法牌型会提示「牌型不合法」或「压不过上家」；战绩保存在 localStorage 中\n- **视觉**：墨绿色渐变牌桌，卡牌为纯 CSS 绘制（白底圆角、红黑花色、选中时上移 20px 并加金色描边）；手牌之间用负 margin 重叠，并根据容器宽度自动缩放，1280px 和 375px 宽度下都能玩\n\n## 访问方式\n直接用浏览器打开 `doudizhu.html` 即可（无需服务器）。验证阶段还额外用一个不依赖第三方库的 mini-DOM 沙箱自动打完 6 局，并执行了 34 项交互检查，过程中发现并修复了 `findPlays` 三带一选牌的真实 bug。",
+  "errors": [],
+  "usage": [
+    {
+      "inputTokens": 1854273,
+      "inputTokenDetails": {
+        "noCacheTokens": 31169,
+        "cacheReadTokens": 1823104
+      },
+      "outputTokens": 80262,
+      "outputTokenDetails": {
+        "textTokens": 44941,
+        "reasoningTokens": 35321
+      },
+      "totalTokens": 1934535
+    },
+    {
+      "inputTokens": 12570,
+      "inputTokenDetails": {
+        "noCacheTokens": 6042,
+        "cacheReadTokens": 6528
+      },
+      "outputTokens": 4363,
+      "outputTokenDetails": {
+        "textTokens": 4040,
+        "reasoningTokens": 323
+      },
+      "totalTokens": 16933
+    }
+  ],
+  "taskStatus": "completed",
+  "phaseDb": "testing",
+  "phaseStatusDb": "passed",
+  "dbAgents": [
+    {
+      "agentId": "coder-1",
+      "agentRole": "coder",
+      "status": "passed"
+    }
+  ],
+  "dbMessageCount": 9,
+  "checks": [
+    {
+      "label": "派了 coder",
+      "pass": true,
+      "detail": "role=coder"
+    },
+    {
+      "label": "验证阶段通过",
+      "pass": true,
+      "detail": "phase=testing"
+    },
+    {
+      "label": "无 error 事件",
+      "pass": true,
+      "detail": "errors=0"
+    }
+  ]
+}

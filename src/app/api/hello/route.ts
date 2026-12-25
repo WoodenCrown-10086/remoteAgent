@@ -29,6 +29,9 @@ export async function POST(req: Request) {
   const body = await req.json();
   const { prompt, sandboxId, skills: requestedSkills, sessionId } = body;
   const shouldKill: boolean = body.action === 'kill';
+  // 快速模式：跳过 3-planner 共识 / reviewer / evaluator，只走 coder（+ 自动验证）→ 总结
+  const agentMode: 'fast' | 'full' =
+    body.mode === 'fast' || process.env.AGENT_MODE === 'fast' ? 'fast' : 'full';
 
   // ── 从请求头读取 API key（前端设置优先，回退环境变量）──
   const apiKey = req.headers.get('x-api-key') || undefined;
@@ -78,7 +81,7 @@ export async function POST(req: Request) {
   }
 
   // ── 2. System Prompt ──
-  let systemPrompt = await buildSystemPrompt({ prompt, requestedSkills });
+  let systemPrompt = await buildSystemPrompt({ prompt, requestedSkills }, agentMode);
 
   // ── 2.5 构建上下文（加载历史 + 必要时压缩）──
   // ── 2.6 记忆管理器（增量摘要 + 向量检索）──
@@ -233,11 +236,14 @@ export async function POST(req: Request) {
       }
       return { ok: true };
     },
-    // 测试门禁：coder 批次门禁通过后，自动识别技术栈并跑测试；exit code != 0 则打回
-    testGate: async () => {
-      const r = await runTestGate(sandbox);
+    // 验证阶段（在 coder 与 reviewer 之间）：分层验证，按需/按任务类型选层级
+    testGate: async (ctx) => {
+      const r = await runTestGate(sandbox, { ...ctx, prompt });
+      const lv = (r.levels || [])
+        .map((l) => `${l.level}:${l.ran ? (l.ok ? 'pass' : 'fail') : 'skip'}`)
+        .join(',');
       console.log(
-        `[test-gate] ok=${r.ok} ran=${r.ran} skipped=${!!r.skipped} command=${r.command || '-'} exit=${r.exitCode ?? '-'}`,
+        `[verify] ok=${r.ok} ran=${r.ran} skipped=${!!r.skipped} levels=[${lv}] command=${r.command || '-'} exit=${r.exitCode ?? '-'}`,
       );
       return { ok: r.ok, reason: r.reason };
     },
@@ -249,10 +255,12 @@ export async function POST(req: Request) {
       return orchestrator.dispatchBatch(role, tasks, dependsOn);
     },
   );
-  // 首次规划：3 planner 并行 + 交叉评分 + 选平均最高
-  (tools as any).plan = createPlanTool(
-    (task) => orchestrator.planWithConsensus(task),
-  );
+  // 首次规划：3 planner 并行 + 交叉评分 + 选平均最高（快速模式不注入 plan 工具）
+  if (agentMode !== 'fast') {
+    (tools as any).plan = createPlanTool(
+      (task) => orchestrator.planWithConsensus(task),
+    );
+  }
 
   // 上下文被压缩时注入记忆检索工具（回忆早期历史）
   if (ctx.compressed) {
@@ -277,6 +285,7 @@ export async function POST(req: Request) {
       sessionId: currentSessionId,
       startSequence: sequence + 1,
       sandboxCreated,
+      meta: { mode: agentMode },
     },
     messages: ctx.messages,
     systemPrompt,

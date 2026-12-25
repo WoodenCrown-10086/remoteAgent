@@ -25,7 +25,9 @@ export function createGetServiceUrlTool(sandbox: Sandbox) {
       '不要报告 localhost 或 127.0.0.1，那是沙箱内部地址，用户访问不到。',
     inputSchema,
     execute: async ({ port }) => {
-      const url = sandbox.getHost(port);
+      const host = sandbox.getHost(port);
+      // e2b 的 getHost() 返回的是不带协议的主机名（如 3000-xxxx.e2b.app），补上 https://
+      const url = /^https?:\/\//i.test(host) ? host : `https://${host}`;
       return {
         success: true,
         port,
