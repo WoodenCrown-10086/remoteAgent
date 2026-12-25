@@ -20,6 +20,8 @@ import { createReadSkillTool } from '@/agent/tools';
 import { createDispatchTool } from '@/agent/tools/dispatch';
 import { createPlanTool } from '@/agent/tools/plan';
 import { sendC2CMessage } from '@/lib/qq-bot';
+import { runTestGate } from '@/agent/test-gate';
+import { buildQqTaskMessage } from '@/lib/qq-notify';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,6 +64,8 @@ export async function POST(req: Request) {
     }
     await updateSession(sessionId, {
       status: 'active',
+      phase: null,
+      phaseStatus: null,
     });
   } else {
     // 新建会话：以首条消息作为标题，绑定前端传入的沙箱（若有）
@@ -121,6 +125,20 @@ export async function POST(req: Request) {
   // 如需超长任务，可加大此值或工具活动时调用 sandbox.setTimeout() 续期。
   const SANDBOX_TIMEOUT_MS = 3_600_000;
   const SANDBOX_LIFECYCLE = { onTimeout: 'pause' as const };
+  // 测试增强模板（见 e2b-template/）：预装 vitest / jest / playwright / pytest 等。
+  // 不设 E2B_SANDBOX_TEMPLATE 时用 E2B 默认模板。
+  const SANDBOX_TEMPLATE = (process.env.E2B_SANDBOX_TEMPLATE || '').trim();
+  const createSandbox = async (): Promise<Sandbox> => {
+    const opts = {
+      timeoutMs: SANDBOX_TIMEOUT_MS,
+      apiKey: e2bApiKey,
+      lifecycle: SANDBOX_LIFECYCLE,
+    };
+    if (SANDBOX_TEMPLATE) {
+      return (await Sandbox.create(SANDBOX_TEMPLATE, opts)) as Sandbox;
+    }
+    return (await Sandbox.create(opts)) as Sandbox;
+  };
   if (boundSandboxId) {
     try {
       sandbox = (await Sandbox.connect(boundSandboxId, {
@@ -128,19 +146,11 @@ export async function POST(req: Request) {
         apiKey: e2bApiKey,
       })) as Sandbox;
     } catch {
-      sandbox = await Sandbox.create({
-        timeoutMs: SANDBOX_TIMEOUT_MS,
-        apiKey: e2bApiKey,
-        lifecycle: SANDBOX_LIFECYCLE,
-      });
+      sandbox = await createSandbox();
       sandboxCreated = true;
     }
   } else {
-    sandbox = await Sandbox.create({
-      timeoutMs: SANDBOX_TIMEOUT_MS,
-      apiKey: e2bApiKey,
-      lifecycle: SANDBOX_LIFECYCLE,
-    });
+    sandbox = await createSandbox();
     sandboxCreated = true;
   }
 
@@ -181,6 +191,14 @@ export async function POST(req: Request) {
         task?: string;
         status?: string;
       };
+      // 阶段落库（sessions.phase / phase_status）→ 刷新页面/轮询后仍能恢复「当前阶段」
+      if (d.type === 'phase') {
+        const pd = data as { phase?: string; status?: string };
+        updateSession(currentSessionId, {
+          phase: pd.phase ?? null,
+          phaseStatus: pd.status ?? null,
+        }).catch((e) => console.error('[db phase] 更新失败:', e?.message || e));
+      }
       if (d.type === 'agent_start' && d.agentId && d.agentRole) {
         upsertAgentTask({
           sessionId: currentSessionId,
@@ -214,6 +232,14 @@ export async function POST(req: Request) {
         }
       }
       return { ok: true };
+    },
+    // 测试门禁：coder 批次门禁通过后，自动识别技术栈并跑测试；exit code != 0 则打回
+    testGate: async () => {
+      const r = await runTestGate(sandbox);
+      console.log(
+        `[test-gate] ok=${r.ok} ran=${r.ran} skipped=${!!r.skipped} command=${r.command || '-'} exit=${r.exitCode ?? '-'}`,
+      );
+      return { ok: r.ok, reason: r.reason };
     },
   });
   // tools 字面量类型无 dispatch 属性，沿用 memory_search 的 any 断言注入方式
@@ -304,10 +330,8 @@ export async function POST(req: Request) {
             appId: qqBotAppId || process.env.QQ_BOT_APP_ID,
             appIdSource: qqBotAppId ? '请求头(前端localStorage)' : '环境变量',
           });
-          const content =
-            status === 'error'
-              ? '⚠️ [Agent 任务失败] 任务执行出错，请到 Web 端查看详情。'
-              : finalSummary || '✅ [Agent 任务完成]';
+          // QQ 通知精简：只保留 状态 + 简短摘要 + 验证地址（最终总结通常很长）
+          const content = buildQqTaskMessage(status === 'error' ? 'error' : 'done', finalSummary);
           const qqCreds =
             qqBotAppId && qqBotAppSecret
               ? { appId: qqBotAppId, appSecret: qqBotAppSecret }

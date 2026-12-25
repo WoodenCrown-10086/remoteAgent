@@ -90,6 +90,8 @@ export async function initDb() {
       summary TEXT,
       summary_tokens INTEGER,
       summary_seq INTEGER,
+      phase TEXT,
+      phase_status TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -169,6 +171,17 @@ export async function initDb() {
   } catch {
     // 列已存在，忽略
   }
+  // 兼容旧库：阶段列（当前阶段 / 阶段状态）
+  try {
+    sqlite.exec('ALTER TABLE sessions ADD COLUMN phase TEXT;');
+  } catch {
+    // 列已存在，忽略
+  }
+  try {
+    sqlite.exec('ALTER TABLE sessions ADD COLUMN phase_status TEXT;');
+  } catch {
+    // 列已存在，忽略
+  }
   return db;
 }
 
@@ -204,6 +217,8 @@ export async function updateSession(
       | 'summary'
       | 'summaryTokens'
       | 'summarySeq'
+      | 'phase'
+      | 'phaseStatus'
     >
   >,
 ) {
@@ -220,6 +235,8 @@ export async function updateSession(
   if (updates.summary !== undefined) data.summary = updates.summary;
   if (updates.summaryTokens !== undefined) data.summaryTokens = updates.summaryTokens;
   if (updates.summarySeq !== undefined) data.summarySeq = updates.summarySeq;
+  if (updates.phase !== undefined) data.phase = updates.phase;
+  if (updates.phaseStatus !== undefined) data.phaseStatus = updates.phaseStatus;
   await db.update(schema.sessions).set(data).where(eq(schema.sessions.id, id));
 }
 

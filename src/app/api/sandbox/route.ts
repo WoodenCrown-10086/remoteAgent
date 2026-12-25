@@ -4,6 +4,7 @@ import { Sandbox } from '@e2b/code-interpreter';
  * GET /api/sandbox?action=list&sandboxId=xxx           — 扁平文件列表（find 命令）
  * GET /api/sandbox?action=files&sandboxId=xxx&dir=/     — 结构化文件树（e2b files API）
  * GET /api/sandbox?action=read&sandboxId=xxx&path=...   — 读取文件内容
+ * GET /api/sandbox?action=image&sandboxId=xxx&path=...  — 读取图片（截图）原始字节
  * GET /api/sandbox?action=host&sandboxId=xxx&port=3000  — 获取端口公网 URL
  */
 
@@ -118,6 +119,31 @@ export async function GET(req: Request) {
       return Response.json({ path: filePath, content });
     }
 
+    // ── 读取图片（截图）原始字节 ──
+    if (action === 'image') {
+      if (!filePath) {
+        return Response.json({ error: '缺少 path 参数' }, { status: 400 });
+      }
+      const fullPath = filePath.startsWith('/') ? filePath : `/home/user/${filePath}`;
+      const bytes = await sandbox.files.read(fullPath, { format: 'bytes' });
+      const ext = fullPath.split('.').pop()?.toLowerCase() || 'png';
+      const mime =
+        ext === 'jpg' || ext === 'jpeg'
+          ? 'image/jpeg'
+          : ext === 'webp'
+            ? 'image/webp'
+            : ext === 'gif'
+              ? 'image/gif'
+              : 'image/png';
+      return new Response(bytes as unknown as BodyInit, {
+        headers: {
+          'Content-Type': mime,
+          'Cache-Control': 'no-store',
+          'Content-Disposition': 'inline',
+        },
+      });
+    }
+
     // ── 获取端口公网 URL ──
     if (action === 'host') {
       const port = parseInt(portStr || '3000', 10);
@@ -146,7 +172,7 @@ export async function GET(req: Request) {
     }
 
     return Response.json(
-      { error: `无效 action: ${action}，支持 list / files / read / host` },
+      { error: `无效 action: ${action}，支持 list / files / read / image / host` },
       { status: 400 },
     );
   } catch (error: unknown) {

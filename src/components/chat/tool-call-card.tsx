@@ -37,6 +37,8 @@ export interface ToolCallCardProps {
   args?: Record<string, unknown>;
   /** 结果摘要（展开区显示） */
   resultSummary?: string;
+  /** 截图等图片 URL（展开时显示） */
+  imageUrl?: string;
 }
 
 // ── 图标映射 ──
@@ -62,6 +64,7 @@ export default function ToolCallCard({
   status = 'success',
   args,
   resultSummary,
+  imageUrl,
 }: ToolCallCardProps) {
   const [open, setOpen] = useState(false);
   const Icon = KIND_ICON[kind] || Wrench;
@@ -143,10 +146,20 @@ export default function ToolCallCard({
       )}
 
       {/* 参数/结果展开 */}
-      {open && (args || resultSummary) && (
+      {open && (args || resultSummary || imageUrl) && (
         <div className="px-3 pb-2 border-t border-slate-100 space-y-1.5">
           {resultSummary && (
             <p className="pt-1.5 text-[11px] text-slate-600 leading-relaxed">{resultSummary}</p>
+          )}
+          {imageUrl && (
+            <a href={imageUrl} target="_blank" rel="noreferrer" className="block pt-1.5">
+              <img
+                src={imageUrl}
+                alt="screenshot"
+                className="w-full rounded border border-slate-200"
+              />
+              <span className="mt-1 block text-[11px] text-blue-600">点击查看大图 ↗</span>
+            </a>
           )}
           {args && Object.keys(args).length > 0 && (
             <pre className="text-[11px] font-mono text-slate-500 whitespace-pre-wrap break-all bg-white/70 rounded p-1.5 border border-slate-200 max-h-40 overflow-auto">

@@ -11,6 +11,14 @@ import { createReportSkillGapTool } from './tools/report-skill-gap';
 
 export type TaskStatus = 'pending' | 'running' | 'done' | 'failed' | 'passed';
 
+/** 角色 → 阶段 key（与前端 AgentStatusBar 的 PHASE_LABEL 对应） */
+const ROLE_PHASE: Record<AgentRoleName, string> = {
+  planner: 'planning',
+  coder: 'coding',
+  reviewer: 'reviewing',
+  evaluator: 'evaluating',
+};
+
 export interface TaskNode {
   id: string;
   role: AgentRoleName;
@@ -58,6 +66,8 @@ export interface OrchestratorOpts {
   emit: (data: Record<string, unknown>) => void;
   /** 门禁验证脚本：检查产物真实存在/就绪 */
   gateVerify?: (report: AgentReport) => Promise<{ ok: boolean; reason?: string }>;
+  /** 测试门禁：coder 批次门禁通过后再跑一次真实测试（exit code 0 才算过） */
+  testGate?: () => Promise<{ ok: boolean; reason?: string }>;
 }
 
 export class Orchestrator {
@@ -66,6 +76,14 @@ export class Orchestrator {
   private maxParallel: number;
   private maxRetries: number;
   private seqCounter = 0;
+  /** 最近一次发出的阶段：用于避免「测试门禁」结果被编码阶段的 passed 覆盖 */
+  private lastPhase: string | null = null;
+
+  /** 发阶段事件 → 前端 Agent 状态栏显示「当前阶段：xxx」 */
+  private emitPhase(phase: string, status: 'running' | 'passed' | 'failed', detail?: string) {
+    this.lastPhase = phase;
+    this.opts.emit({ type: 'phase', phase, status, ...(detail ? { detail } : {}) });
+  }
 
   /** 全局状态集合：taskId → 报告（准出标记） */
   private agentStates = new Map<string, AgentReport>();
@@ -122,6 +140,8 @@ export class Orchestrator {
     gatePassed: boolean;
     gateFailures: string[];
   }> {
+    const phase = ROLE_PHASE[role] || role;
+    this.emitPhase(phase, 'running');
     const ids = await Promise.all(
       tasks.map((t) => this.dispatch(role, t.task, dependsOn, t.id)),
     );
@@ -141,7 +161,12 @@ export class Orchestrator {
         report: t?.result || '任务失败（未产出报告）',
       };
     });
-    return this.runGate(reports);
+    const gated = await this.runGate(reports);
+    // 如果刚才在门禁里跑过「测试门禁」，保留 testing 阶段结果，不要用编码/评估的 passed 覆盖它
+    if (this.lastPhase !== 'testing') {
+      this.emitPhase(phase, gated.gatePassed ? 'passed' : 'failed');
+    }
+    return gated;
   }
 
   /**
@@ -240,6 +265,32 @@ export class Orchestrator {
         r.gatePassed = true;
       }
     }
+
+    // 测试门禁：本批包含 coder 且前面的门禁都通过时，跑一次真实测试（exit code 必须是 0）
+    const coderReports = reports.filter((r) => r.role === 'coder');
+    if (
+      this.opts.testGate &&
+      coderReports.length > 0 &&
+      failures.length === 0 &&
+      coderReports.every((r) => r.status === 'passed' && r.gatePassed !== false)
+    ) {
+      this.emitPhase('testing', 'running');
+      try {
+        const tv = await this.opts.testGate();
+        this.emitPhase('testing', tv.ok ? 'passed' : 'failed', tv.ok ? undefined : (tv.reason || '').slice(0, 300));
+        if (!tv.ok) {
+          for (const r of coderReports) {
+            r.gatePassed = false;
+            r.gateReason = tv.reason;
+          }
+          failures.push(`测试门禁未通过: ${tv.reason || '测试失败'}`);
+        }
+      } catch (e: any) {
+        failures.push(`测试门禁异常: ${e?.message || e}`);
+        this.emitPhase('testing', 'failed', String(e?.message || e).slice(0, 300));
+      }
+    }
+
     return { reports, gatePassed: failures.length === 0, gateFailures: failures };
   }
 

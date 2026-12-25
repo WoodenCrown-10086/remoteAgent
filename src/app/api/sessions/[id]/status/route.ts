@@ -39,5 +39,8 @@ export async function GET(
     currentStep,
     running: taskStatus === 'running',
     finishedAt: taskStatus && taskStatus !== 'running' ? session.updatedAt : null,
+    // 当前阶段（规划/编码/审查/评估/测试门禁/完成）与阶段状态
+    phase: session.phase ?? null,
+    phaseStatus: session.phaseStatus ?? null,
   });
 }

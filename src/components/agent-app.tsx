@@ -12,7 +12,7 @@ import SkillsPanel from '@/components/skills-panel';
 import InterviewSettings from '@/components/interview-settings';
 import type { MessageCardItem } from '@/components/chat/message-card';
 import type { ToolCallCardProps } from '@/components/chat/tool-call-card';
-import AgentStatusBar, { AgentStatus } from '@/components/agent-status-bar';
+import AgentStatusBar, { AgentStatus, AgentPhase, PHASE_LABEL } from '@/components/agent-status-bar';
 import { apiFetch } from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -120,6 +120,21 @@ function msgsToEntries(msgs: HistoryMsg[]): ActivityEntry[] {
   });
 }
 
+const ROLE_TO_PHASE: Record<string, string> = {
+  planner: 'planning',
+  coder: 'coding',
+  reviewer: 'reviewing',
+  evaluator: 'evaluating',
+};
+
+/** phase 状态丢失（比如刷新页面）时，从正在运行的子 Agent 推断当前阶段 */
+function inferPhaseFromAgents(agents: AgentStatus[]): AgentPhase | null {
+  const running = agents.find((a) => a.status === 'running');
+  if (!running) return null;
+  const p = ROLE_TO_PHASE[running.agentRole];
+  return p ? { phase: p, status: 'running' } : null;
+}
+
 // ── 主组件（纯 CSR：由 page.tsx 通过 dynamic ssr:false 加载） ──
 
 export default function AgentApp() {
@@ -157,6 +172,7 @@ export default function AgentApp() {
   // ── 后台任务状态（断线重进后轮询；页面开着时由 SSE 的 done/error 更新） ──
   const [taskStatus, setTaskStatus] = useState<string | null>(null);
   const [currentStep, setCurrentStep] = useState<number | null>(null);
+  const [phase, setPhase] = useState<AgentPhase | null>(null);
 
   // ── 后台任务状态轮询 + 增量消息拉取 ──
   // 页面开着时由 SSE 实时更新；刷新/重进后靠轮询恢复"执行中"感知：
@@ -183,6 +199,17 @@ export default function AgentApp() {
           if (cancelled) return;
           setTaskStatus(data.taskStatus ?? null);
           setCurrentStep(data.currentStep ?? null);
+          if (data.phase) {
+            setPhase({
+              phase: data.phase,
+              status:
+                data.phaseStatus === 'failed'
+                  ? 'failed'
+                  : data.phaseStatus === 'passed'
+                    ? 'passed'
+                    : 'running',
+            });
+          }
           taskRunning = data.taskStatus === 'running';
         }
 
@@ -335,6 +362,23 @@ export default function AgentApp() {
       setActivity(msgsToEntries(msgs));
       setSessionId(sid);
 
+      // 恢复「当前阶段」：sessions.phase / phase_status（刷新后仍能看到上次阶段）
+      const sessPhase = (data.session?.phase as string | undefined) || null;
+      const sessPhaseStatus = (data.session?.phaseStatus as string | undefined) || null;
+      if (sessPhase) {
+        setPhase({
+          phase: sessPhase,
+          status:
+            sessPhaseStatus === 'failed'
+              ? 'failed'
+              : sessPhaseStatus === 'passed'
+                ? 'passed'
+                : 'running',
+        });
+      } else {
+        setPhase(null);
+      }
+
       // 恢复子 Agent 状态（刷新页面后从 DB 查询，正在运行 + 已结束的都能恢复，按 session 隔离）
       try {
         const agentsRes = await fetch(`/api/sessions/${sid}/agents`);
@@ -450,6 +494,7 @@ export default function AgentApp() {
     // 注意：不重置 listVisible——新会话保持可见；加载历史时 loadHistory 会自行隐藏再显示
     setTaskStatus(null);
     setCurrentStep(null);
+    setPhase(null);
   }, []);
 
   const handleSessionDelete = useCallback(
@@ -478,6 +523,15 @@ export default function AgentApp() {
             ? ((result as Record<string, unknown>)?.message as string) ||
               JSON.stringify(result).slice(0, 200)
             : '');
+
+      // 截图工具：从结果里拼出图片查看地址（展开时用 <img> 展示）
+      let imageUrl: string | undefined;
+      if (toolName === 'screenshot' && result && typeof result === 'object') {
+        const r = result as Record<string, unknown>;
+        if (typeof r.imagePath === 'string' && typeof r.sandboxId === 'string') {
+          imageUrl = `/api/sandbox?action=image&sandboxId=${encodeURIComponent(r.sandboxId)}&path=${encodeURIComponent(r.imagePath)}`;
+        }
+      }
 
       // 命令执行
       if (toolName === 'execute_command') {
@@ -517,6 +571,7 @@ export default function AgentApp() {
         status,
         args,
         resultSummary,
+        imageUrl,
       };
     },
     [],
@@ -721,6 +776,7 @@ export default function AgentApp() {
     setLogs([]);
     setTerminalLines([]);
     setAgentStatuses([]); // 新任务开始：清空上一次任务的子 Agent 状态
+    setPhase(null);
     abortRef.current = new AbortController();
 
     // 清空输入框
@@ -796,6 +852,21 @@ export default function AgentApp() {
                   ),
                 );
                 addLog(`🏁 子 Agent 结束: ${event.agentId} → ${event.status}`, event.status === 'failed' ? 'error' : 'info');
+                break;
+              }
+
+              case 'phase': {
+                setPhase({
+                  phase: String(event.phase || ''),
+                  status:
+                    event.status === 'failed'
+                      ? 'failed'
+                      : event.status === 'passed'
+                        ? 'passed'
+                        : 'running',
+                  detail: typeof event.detail === 'string' ? event.detail : undefined,
+                });
+                addLog(`📍 阶段: ${event.phase} (${event.status})`, 'info');
                 break;
               }
 
@@ -876,6 +947,10 @@ export default function AgentApp() {
 
               case 'step_start':
                 addActivity({ type: 'step', stepIndex: event.index });
+                // 只有主 Agent 的步骤才更新 header 的「第 N 步」
+                if (!event.agentRole || event.agentRole === 'main') {
+                  setCurrentStep(typeof event.index === 'number' ? event.index : null);
+                }
                 addLog(`── 步骤 ${event.index} ──`, 'info');
                 break;
 
@@ -894,12 +969,15 @@ export default function AgentApp() {
                 setSummary(`完成 (${event.finishReason})`);
                 setTaskStatus('completed');
                 setCurrentStep(null);
+                setPhase((p) => (p && p.status === 'failed' ? p : { phase: 'done', status: 'passed' }));
                 break;
 
               case 'error':
                 addActivity({ type: 'error', error: event.error });
                 addLog(`💥 ${event.error}`, 'error');
                 setTaskStatus('failed');
+                setCurrentStep(null);
+                setPhase((p) => (p ? { ...p, status: 'failed' } : { phase: 'error', status: 'failed' }));
                 break;
             }
           } catch {
@@ -1056,12 +1134,14 @@ export default function AgentApp() {
               </div>
               <p className="truncate text-xs text-muted-foreground">
                 {loading || taskStatus === 'running'
-                  ? `执行中${currentStep ? ` · 第 ${currentStep} 步` : '...'}`
+                  ? `执行中${phase ? ` · ${PHASE_LABEL[phase.phase] || phase.phase}` : ''}${currentStep ? ` · 第 ${currentStep} 步` : '...'}`
                   : taskStatus === 'failed'
                     ? '任务失败'
                     : taskStatus === 'aborted'
                       ? '任务已中止'
-                      : sandboxStatus || '等待任务输入'}
+                      : taskStatus === 'completed'
+                        ? '任务已完成'
+                        : sandboxStatus || '等待任务输入'}
               </p>
             </div>
             {(loading || taskStatus === 'running') && (
@@ -1073,7 +1153,7 @@ export default function AgentApp() {
           </div>
 
           {/* 子 Agent 状态 */}
-          <AgentStatusBar agents={agentStatuses} />
+          <AgentStatusBar agents={agentStatuses} phase={phase ?? inferPhaseFromAgents(agentStatuses)} />
 
           {/* 聊天消息区 */}
           <div className="min-h-0 flex-1">

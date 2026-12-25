@@ -7,6 +7,8 @@ import { createGrepSearchTool } from './grep-search';
 import { createListFilesTool } from './list-files';
 import { createWebFetchTool } from './web-fetch';
 import { createWebSearchTool } from './web-search';
+import { createGetServiceUrlTool } from './get-service-url';
+import { createScreenshotTool } from './screenshot';
 import { readSkill } from './read-skill';
 
 // 沙箱续期 TTL：每次工具执行后续期，避免长任务中超时被 e2b 回收（绝对 TTL，普通调用不续期）
@@ -46,6 +48,8 @@ export function createAllSandboxTools(sandbox: Sandbox) {
     list_files: withSandboxKeepAlive(createListFilesTool(sandbox), sandbox),
     web_fetch: withSandboxKeepAlive(createWebFetchTool(sandbox), sandbox),
     web_search: withSandboxKeepAlive(createWebSearchTool(sandbox), sandbox),
+    get_service_url: withSandboxKeepAlive(createGetServiceUrlTool(sandbox), sandbox),
+    screenshot: withSandboxKeepAlive(createScreenshotTool(sandbox), sandbox),
   };
 }
 
