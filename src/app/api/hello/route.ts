@@ -1,7 +1,9 @@
 import { Sandbox } from '@e2b/code-interpreter';
 import { Orchestrator } from '@/agent/orchestrator';
-import { resolveCapability } from '@/agent/capabilities';
+import { getCapability } from '@/agent/capabilities';
 import type { CapabilityContext, ArtifactInput } from '@/agent/capabilities';
+import { routeRequest } from '@/agent/platform/router';
+import { buildPromptAgentRuntime, type PromptAgentRuntime } from '@/agent/platform/prompt-agent';
 import { resolveModelId } from '@/agent/model-router';
 import { runAgent, createPersistCallback } from '@/agent/runner';
 import { taskManager } from '@/lib/task-manager';
@@ -34,13 +36,6 @@ export async function POST(req: Request) {
   // 快速模式：跳过 3-planner 共识 / reviewer / evaluator，只走 coder（+ 自动验证）→ 总结
   const agentMode: 'fast' | 'full' =
     body.mode === 'fast' || process.env.AGENT_MODE === 'fast' ? 'fast' : 'full';
-
-  // ── 能力路由（capability）：根据用户意图自动选能力；body.capability 可显式指定 ──
-  // 目前注册：coding（原有多 Agent 编码流程）、data-report（数据整理 → 表格 → 前端渲染）
-  const capability = resolveCapability(
-    prompt,
-    typeof body.capability === 'string' ? body.capability : undefined,
-  );
 
   // ── 从请求头读取 API key（前端设置优先，回退环境变量）──
   const apiKey = req.headers.get('x-api-key') || undefined;
@@ -89,8 +84,29 @@ export async function POST(req: Request) {
     boundSandboxId = sandboxId || undefined;
   }
 
-  // ── 2. System Prompt（由所选能力的 buildPrompt 构建：coding 用原 prompt，data-report 用数据的 prompt）──
-  let systemPrompt = await capability.buildPrompt({ prompt, requestedSkills, mode: agentMode });
+  // ── 1.5 Agent 路由（内核服务）：显式 → 规则 → embedding → LLM 分类 → fallback ──
+  // 选的是「入口 Agent」（agent_defs 表里的一条注册记录），不是旧的角色池。
+  const routeDecision = await routeRequest({
+    prompt,
+    explicitAgent: typeof body.agent === 'string' ? body.agent : undefined,
+    apiKey,
+    sessionId: currentSessionId,
+  });
+  const routedAgent = routeDecision.agent;
+  const capability = routedAgent.config.engine
+    ? getCapability(routedAgent.config.engine)
+    : undefined;
+  console.log(
+    `[agent] ${routedAgent.slug} v${routedAgent.version} via ${routeDecision.method}` +
+      (capability ? ` (engine=${capability.id})` : ' (prompt-agent)'),
+  );
+
+  // ── 2. System Prompt ──
+  //   - engine Agent（coding / data-report）：用原 capability.buildPrompt（快/全模式）
+  //   - Prompt Agent（管理员新建）：稍后用 buildPromptAgentRuntime（persona + 方法论 + skills + tools）
+  let systemPrompt = capability
+    ? await capability.buildPrompt({ prompt, requestedSkills, mode: agentMode })
+    : '';
 
   // ── 2.5 构建上下文（加载历史 + 必要时压缩）──
   // ── 2.6 记忆管理器（增量摘要 + 向量检索）──
@@ -264,42 +280,63 @@ export async function POST(req: Request) {
     publishedThisRun,
   };
 
-  const orchestrator = new Orchestrator({
-    sandbox,
-    sessionId: currentSessionId,
-    apiKey,
-    embeddingProvider,
-    maxParallel: 3,
-    // 角色表 / 门禁 / 验证 / 工具 全部由能力提供（orchestrator 不再写死 coding 角色）
-    roles: capability.roles,
-    capabilityId: capability.id,
-    verifyPhase: capability.verifyPhase,
-    extraRoleTools: capability.extraRoleTools
-      ? (role) => capability.extraRoleTools!(role, capabilityContext)
-      : undefined,
-    emit: onOrchestratorEvent,
-    gateVerify: capability.gateVerify
-      ? (report) => capability.gateVerify!(report, capabilityContext)
-      : undefined,
-    testGate: capability.verify
-      ? (vctx) => capability.verify!(capabilityContext, vctx)
-      : undefined,
-  });
-  console.log(
-    `[capability] ${capability.id} (${capability.name}) mode=${agentMode} roles=[${Object.keys(capability.roles).join(', ')}]`,
-  );
-  // tools 字面量类型无 dispatch 属性，沿用 memory_search 的 any 断言注入方式
-  (tools as any).dispatch = createDispatchTool(
-    async ({ role, tasks, dependsOn }) => {
-      // 批量派发：同步等待全部子 Agent 完成 + 门禁
-      return orchestrator.dispatchBatch(role, tasks, dependsOn);
-    },
-    { roles: Object.keys(capability.roles) },
-  );
-  // 首次规划：3 planner 并行 + 交叉评分 + 选平均最高（仅支持 plan 的能力 + 非快速模式）
-  if (agentMode !== 'fast' && capability.supportsPlan) {
-    (tools as any).plan = createPlanTool(
-      (task) => orchestrator.planWithConsensus(task),
+  // ── 4.2 运行时分派：engine Agent 走原 Orchestrator 团队；Prompt Agent 走 registry 配置 ──
+  let orchestrator: Orchestrator | null = null;
+  let promptAgentRuntime: PromptAgentRuntime | null = null;
+
+  if (capability) {
+    orchestrator = new Orchestrator({
+      sandbox,
+      sessionId: currentSessionId,
+      apiKey,
+      embeddingProvider,
+      maxParallel: 3,
+      // 角色表 / 门禁 / 验证 / 工具 全部由能力提供（orchestrator 不再写死 coding 角色）
+      roles: capability.roles,
+      capabilityId: capability.id,
+      verifyPhase: capability.verifyPhase,
+      extraRoleTools: capability.extraRoleTools
+        ? (role) => capability.extraRoleTools!(role, capabilityContext)
+        : undefined,
+      emit: onOrchestratorEvent,
+      gateVerify: capability.gateVerify
+        ? (report) => capability.gateVerify!(report, capabilityContext)
+        : undefined,
+      testGate: capability.verify
+        ? (vctx) => capability.verify!(capabilityContext, vctx)
+        : undefined,
+    });
+    console.log(
+      `[capability] ${capability.id} (${capability.name}) mode=${agentMode} roles=[${Object.keys(capability.roles).join(', ')}]`,
+    );
+    // tools 字面量类型无 dispatch 属性，沿用 memory_search 的 any 断言注入方式
+    (tools as any).dispatch = createDispatchTool(
+      async ({ role, tasks, dependsOn }) => {
+        // 批量派发：同步等待全部子 Agent 完成 + 门禁
+        return orchestrator!.dispatchBatch(role, tasks, dependsOn);
+      },
+      { roles: Object.keys(capability.roles) },
+    );
+    // 首次规划：3 planner 并行 + 交叉评分 + 选平均最高（仅支持 plan 的能力 + 非快速模式）
+    if (agentMode !== 'fast' && capability.supportsPlan) {
+      (tools as any).plan = createPlanTool(
+        (task) => orchestrator!.planWithConsensus(task),
+      );
+    }
+  } else {
+    // ── Prompt Agent（admin 创建）：persona + 方法论 + skills + registry 绑定的 tools ──
+    promptAgentRuntime = await buildPromptAgentRuntime(routedAgent, {
+      sandbox,
+      publishArtifact,
+    });
+    systemPrompt =
+      promptAgentRuntime.systemPrompt +
+      (ctx.summary ? `\n\n## 历史上下文摘要\n${ctx.summary}` : '');
+    // 用 registry 绑定的 tools 替换默认的 read_skill
+    for (const k of Object.keys(tools)) delete tools[k];
+    Object.assign(tools, promptAgentRuntime.tools);
+    console.log(
+      `[prompt-agent] ${routedAgent.slug}: tools=[${Object.keys(promptAgentRuntime.tools).join(', ')}] model=${promptAgentRuntime.modelId}`,
     );
   }
 
@@ -326,7 +363,12 @@ export async function POST(req: Request) {
       sessionId: currentSessionId,
       startSequence: sequence + 1,
       sandboxCreated,
-      meta: { mode: agentMode, capability: capability.id },
+      meta: {
+        mode: agentMode,
+        capability: capability?.id ?? null,
+        agent: routedAgent.slug,
+        agentVersion: routedAgent.version,
+      },
     },
     messages: ctx.messages,
     systemPrompt,
@@ -334,7 +376,11 @@ export async function POST(req: Request) {
     apiKey,
     agentId: 'main',
     agentRole: 'main',
-    modelId: resolveModelId({ capabilityId: capability.id, role: 'main' }),
+    modelId: capability
+      ? resolveModelId({ capabilityId: capability.id, role: 'main' })
+      : promptAgentRuntime!.modelId,
+    // Agent 版本可配置的 step 上限（不设走 runAgent 默认 100）
+    maxSteps: routedAgent.config.limits?.maxSteps,
     // 主 Agent 生命周期 hooks（验收/错误记录）
     hooks: {
       onComplete: async ({ summary, rounds }) => {
@@ -400,15 +446,17 @@ export async function POST(req: Request) {
     // 任务真正结束（done/error 后）：收尾子 Agent + 沙箱生命周期。
     // 在后台 Promise 中执行，与 SSE 连接是否断开无关。
     onTaskDone: async (status) => {
-      try {
-        const result = await orchestrator.waitAll();
-        if (result.summary) {
-          console.log(
-            `[orchestrator] 子任务汇总 (passed=${result.passed} timedOut=${result.timedOut}):\n${result.summary}`,
-          );
+      if (orchestrator) {
+        try {
+          const result = await orchestrator.waitAll();
+          if (result.summary) {
+            console.log(
+              `[orchestrator] 子任务汇总 (passed=${result.passed} timedOut=${result.timedOut}):\n${result.summary}`,
+            );
+          }
+        } catch (e: any) {
+          console.error('[orchestrator] waitAll 异常:', e.message);
         }
-      } catch (e: any) {
-        console.error('[orchestrator] waitAll 异常:', e.message);
       }
       console.log(`[api] 后台任务结束 (${status})`, {
         sessionId: currentSessionId.slice(0, 8),

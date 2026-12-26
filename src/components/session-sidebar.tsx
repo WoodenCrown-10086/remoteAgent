@@ -149,6 +149,13 @@ export default function SessionSidebar({
           ))
         )}
       </div>
+
+      {/* 底部：管理入口（管理员/开发用，低调不打扰普通用户） */}
+      <div className="border-t px-3 py-1.5 text-[10px] text-gray-300">
+        <a href="/admin" className="hover:text-gray-500" title="Agent Platform 管理台">
+          管理入口
+        </a>
+      </div>
     </div>
   );
 }

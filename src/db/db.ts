@@ -169,6 +169,63 @@ export async function initDb() {
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_artifacts_session ON artifacts(session_id);
+
+    CREATE TABLE IF NOT EXISTS agent_defs (
+      id TEXT PRIMARY KEY,
+      slug TEXT NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'active',
+      version INTEGER NOT NULL DEFAULT 1,
+      config TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_agent_defs_slug ON agent_defs(slug);
+
+    CREATE TABLE IF NOT EXISTS tool_defs (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      capabilities TEXT NOT NULL DEFAULT '[]',
+      requires TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS skill_defs (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      body TEXT NOT NULL DEFAULT '',
+      triggers TEXT NOT NULL DEFAULT '',
+      version INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS methodology_defs (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      content TEXT NOT NULL DEFAULT '',
+      version INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS routing_decisions (
+      id TEXT PRIMARY KEY,
+      session_id TEXT,
+      prompt TEXT NOT NULL DEFAULT '',
+      agent_slug TEXT,
+      method TEXT NOT NULL,
+      confidence TEXT,
+      reason TEXT,
+      candidates TEXT,
+      created_at TEXT NOT NULL
+    );
   `);
   // 兼容旧库：补充 summary / summary_tokens 列（若不存在）
   try {
@@ -202,6 +259,14 @@ export async function initDb() {
     sqlite.exec('ALTER TABLE sessions ADD COLUMN phase_status TEXT;');
   } catch {
     // 列已存在，忽略
+  }
+
+  // Agent 平台种子数据（agents / tools / skills / methodologies）——仅首次，幂等
+  try {
+    const { ensurePlatformSeeded } = await import('@/agent/platform/seed');
+    await ensurePlatformSeeded();
+  } catch (e: any) {
+    console.error('[platform seed] 初始化失败（不影响主流程）:', e?.message || e);
   }
   return db;
 }

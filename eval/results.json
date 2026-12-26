@@ -879,105 +879,32 @@
     ]
   },
   {
-    "id": "T1-qa-fast",
-    "name": "纯问答（event loop）· 快速模式",
-    "mode": "fast",
-    "status": "ok",
-    "error": null,
-    "startedAt": "2026-12-26T11:11:03.907Z",
-    "finishedAt": "2026-12-26T11:11:09.709Z",
-    "durationMs": 5768,
-    "sessionId": "8c4829d6-04c5-47d5-8f28-299b612be58f",
-    "sandboxId": "iooowv73vpdvnmsc6cnqa",
-    "eventCount": 270,
-    "byType": {
-      "init": 1,
-      "step_start": 1,
-      "reasoning_start": 1,
-      "reasoning_delta": 11,
-      "reasoning_end": 1,
-      "text": 253,
-      "step_finish": 1,
-      "done": 1
-    },
-    "agentStarts": [],
-    "agentFinishes": [],
-    "distinctAgents": [],
-    "agentRoles": [],
-    "steps": {
-      "main": 1
-    },
-    "totalSteps": 1,
-    "phases": [],
-    "toolCalls": {},
-    "totalToolCalls": 0,
-    "finalTextLength": 539,
-    "finalText": "Node.js 是单线程的，但通过事件循环（event loop）实现了非阻塞 I/O：它在一个循环里不断检查各个阶段（timers、poll、check 等）的队列，取出已经就绪的回调执行。当遇到 I/O 操作时，Node.js 会把操作交给系统内核或 libuv 线程池处理，然后立即继续往下执行，结果就绪后再把回调放回队列等待执行。因此，耗时操作不会阻塞主线程，这也是 Node.js 适合高并发 I/O 密集型场景的原因。\n\n几个关键点补充：\n\n- **阶段顺序大致为**：timers（setTimeout/setInterval）→ pending callbacks → poll（I/O）→ check（setImmediate）→ close callbacks，每轮之间还会清空 `process.nextTick` 和微任务（Promise）队列。\n- **微任务优先**：`nextTick` 和 Promise 回调会在当前阶段结束后立即执行，不会等到下一轮事件循环，这是常见的时序陷阱来源。\n- **CPU 密集任务仍会阻塞**：因为 JavaScript 执行本身是单线程的，所以计算量大的任务需要 Worker Threads 或拆分成小块处理。",
-    "artifacts": [],
-    "errors": [],
-    "usage": [
-      {
-        "inputTokens": 1553,
-        "inputTokenDetails": {
-          "noCacheTokens": 529,
-          "cacheReadTokens": 1024
-        },
-        "outputTokens": 265,
-        "outputTokenDetails": {
-          "textTokens": 254,
-          "reasoningTokens": 11
-        },
-        "totalTokens": 1818
-      }
-    ],
-    "taskStatus": "completed",
-    "phaseDb": null,
-    "phaseStatusDb": null,
-    "dbAgents": [],
-    "dbMessageCount": 3,
-    "checks": [
-      {
-        "label": "不派子 Agent（直接回答）",
-        "pass": true,
-        "detail": "agentStarts=0"
-      },
-      {
-        "label": "无 error 事件",
-        "pass": true,
-        "detail": "errors=0"
-      },
-      {
-        "label": "回答提到事件循环",
-        "pass": true,
-        "detail": "values=[\"事件循环\",\"event loop\"]"
-      }
-    ]
-  },
-  {
     "id": "T7-data-table-fast",
     "name": "数据整理 → 表格（data-report 能力 · 快速模式）",
     "mode": "fast",
     "status": "ok",
     "error": null,
-    "startedAt": "2026-12-26T11:11:17.288Z",
-    "finishedAt": "2026-12-26T11:15:29.273Z",
-    "durationMs": 251947,
-    "sessionId": "f00c62fe-ae71-47f9-80fe-54d449f68200",
-    "sandboxId": "ivcjmoeiuw3plotaqlkk7",
+    "startedAt": "2026-12-26T13:54:09.304Z",
+    "finishedAt": "2026-12-26T13:59:09.856Z",
+    "durationMs": 300525,
+    "sessionId": "a53c9189-0973-4874-9f56-8db12017d55b",
+    "sandboxId": "irm1m0536e3423tu366u5",
     "capability": "data-report",
-    "eventCount": 11307,
+    "agent": "data-report-agent",
+    "agentVersion": 1,
+    "eventCount": 11859,
     "byType": {
       "init": 2,
-      "step_start": 44,
-      "reasoning_start": 29,
-      "reasoning_delta": 10459,
-      "reasoning_end": 29,
-      "tool_call": 47,
+      "step_start": 55,
+      "text": 977,
+      "tool_call": 57,
       "phase": 3,
       "agent_start": 1,
-      "text": 597,
-      "tool_result": 47,
-      "step_finish": 44,
+      "tool_result": 57,
+      "step_finish": 55,
+      "reasoning_start": 44,
+      "reasoning_delta": 10559,
+      "reasoning_end": 44,
       "artifact": 2,
       "done": 2,
       "agent_finish": 1
@@ -1002,75 +929,75 @@
     ],
     "steps": {
       "main": 2,
-      "data-analyst-1": 42
+      "data-analyst-1": 53
     },
-    "totalSteps": 44,
+    "totalSteps": 55,
     "phases": [
       {
-        "t": 5133,
+        "t": 3454,
         "phase": "analyzing",
         "status": "running"
       },
       {
-        "t": 249618,
+        "t": 298284,
         "phase": "verifying",
         "status": "running"
       },
       {
-        "t": 249618,
+        "t": 298284,
         "phase": "verifying",
         "status": "passed"
       }
     ],
     "toolCalls": {
       "dispatch": 1,
-      "web_search": 5,
+      "web_search": 4,
       "web_fetch": 4,
-      "execute_command": 35,
+      "execute_command": 46,
       "publish_artifact": 2
     },
-    "totalToolCalls": 47,
-    "finalTextLength": 256,
-    "finalText": "表格已生成并展示在界面上：三家运营商 2024 年营收、移动用户数、5G 用户数已按官方口径整理，并附来源链接与技术备注。\n\n有两点请你留意：**5G 口径不一致**，中国移动披露的是「5G 网络客户」（按实际使用 5G 网络统计），电信、联通披露的是「5G 套餐用户」，因此三者不能直接相加；**中国联通移动用户**官方表述为“规模超 3.4 亿户”（净增 1068 万），未给精确值，表中已如实标注、未做推算。数据取自港交所披露易的三家公司 2024 年度业绩公告与月度运营数据公告，两套数据已交叉核对一致。",
+    "totalToolCalls": 57,
+    "finalTextLength": 391,
+    "finalText": "我会派一个 data-analyst 来收集这些数据。数据已整理完毕，表格已在界面上展示。核心结果（截至 2024 年 12 月 31 日；营收为 2024 年全年营业收入）：中国移动移动用户 10.04 亿户、营收 10,407.59 亿元；中国电信移动用户 4.2452 亿户、营收 5,294.17 亿元；中国联通移动用户超 3.4 亿户、营收 3,895.89 亿元。\n\n需要留意的是，5G 用户数的统计定义并不统一：中国移动披露的是「5G 网络客户」（5.52 亿），中国电信和中国联通披露的是「5G 套餐用户」（分别为 3.5148 亿、2.9044 亿），两者不能直接横向比较或相加。数据均来自三家公司官网的 2024 年年度报告和年度业绩公告原文；相关来源链接已列在表格「来源」列和单独的来源清单中。中国联通未公布移动用户精确值，因此表中按原文标注，未用推算值替代。",
     "artifacts": [
       {
-        "id": "79f91a44-b139-450b-9866-b0bcfebe1cec",
+        "id": "355a2c7d-767a-4a81-b154-0efaced51bd1",
         "kind": "table",
-        "title": "2024 年中国三大电信运营商关键指标对比（移动用户 / 5G 用户 / 营业收入）"
+        "title": "2024 年中国三大运营商：移动用户数、5G 用户数、营业收入"
       },
       {
-        "id": "30700848-3dc4-448d-9217-8fe48ec78c1e",
+        "id": "e4ec5e34-7d9d-4cb6-b1c0-ae5a6e19ea51",
         "kind": "links",
-        "title": "来源清单（2024 年三大运营商年报 / 业绩公告 / 运营数据）"
+        "title": "来源清单：三家公司 2024 年年度报告 / 年度业绩公告 / 运营数据"
       }
     ],
     "errors": [],
     "usage": [
       {
-        "inputTokens": 1533371,
+        "inputTokens": 2802402,
         "inputTokenDetails": {
-          "noCacheTokens": 44475,
-          "cacheReadTokens": 1488896
+          "noCacheTokens": 64226,
+          "cacheReadTokens": 2738176
         },
-        "outputTokens": 19406,
+        "outputTokens": 23419,
         "outputTokenDetails": {
-          "textTokens": 9040,
-          "reasoningTokens": 10366
+          "textTokens": 12916,
+          "reasoningTokens": 10503
         },
-        "totalTokens": 1552777
+        "totalTokens": 2825821
       },
       {
-        "inputTokens": 3296,
+        "inputTokens": 3387,
         "inputTokenDetails": {
-          "noCacheTokens": 1888,
-          "cacheReadTokens": 1408
+          "noCacheTokens": 1467,
+          "cacheReadTokens": 1920
         },
-        "outputTokens": 834,
+        "outputTokens": 738,
         "outputTokenDetails": {
-          "textTokens": 708,
-          "reasoningTokens": 126
+          "textTokens": 682,
+          "reasoningTokens": 56
         },
-        "totalTokens": 4130
+        "totalTokens": 4125
       }
     ],
     "taskStatus": "completed",
@@ -1104,6 +1031,200 @@
         "label": "发布了 table 交付物",
         "pass": true,
         "detail": "kinds=[\"table\",\"links\"]"
+      }
+    ]
+  },
+  {
+    "id": "T1-qa-fast",
+    "name": "纯问答（event loop）· 快速模式",
+    "mode": "fast",
+    "status": "ok",
+    "error": null,
+    "startedAt": "2026-12-26T15:02:53.671Z",
+    "finishedAt": "2026-12-26T15:03:02.106Z",
+    "durationMs": 8390,
+    "sessionId": "51a21578-cc6e-4414-89ce-c39f0f9a6b39",
+    "sandboxId": "im3bogfflsxloohzaxj8y",
+    "capability": "coding",
+    "agent": "coding-agent",
+    "agentVersion": 1,
+    "eventCount": 189,
+    "byType": {
+      "init": 1,
+      "step_start": 1,
+      "reasoning_start": 1,
+      "reasoning_delta": 24,
+      "reasoning_end": 1,
+      "text": 159,
+      "step_finish": 1,
+      "done": 1
+    },
+    "agentStarts": [],
+    "agentFinishes": [],
+    "distinctAgents": [],
+    "agentRoles": [],
+    "steps": {
+      "main": 1
+    },
+    "totalSteps": 1,
+    "phases": [],
+    "toolCalls": {},
+    "totalToolCalls": 0,
+    "finalTextLength": 283,
+    "finalText": "Node.js 的 event loop（事件循环）是它实现单线程异步非阻塞的核心机制：主线程不断循环地检查各个阶段（timers、poll、check 等）的回调队列，把已就绪的 I/O 回调、定时器到期回调、`setImmediate` 等取出来依次执行。当没有待处理事件时，它会通过 `epoll`/`kqueue` 等系统调用挂起等待，等有新的 I/O 事件再被唤醒继续循环，因此不用为每个请求开线程也能处理大量并发连接。像 `fs.readFile`、网络请求这类耗时操作，则交给 libuv 的线程池或内核异步处理，完成后把回调塞回队列交给事件循环执行。",
+    "artifacts": [],
+    "errors": [],
+    "usage": [
+      {
+        "inputTokens": 1633,
+        "inputTokenDetails": {
+          "noCacheTokens": 865,
+          "cacheReadTokens": 768
+        },
+        "outputTokens": 184,
+        "outputTokenDetails": {
+          "textTokens": 160,
+          "reasoningTokens": 24
+        },
+        "totalTokens": 1817
+      }
+    ],
+    "taskStatus": "completed",
+    "phaseDb": null,
+    "phaseStatusDb": null,
+    "dbAgents": [],
+    "dbMessageCount": 3,
+    "checks": [
+      {
+        "label": "不派子 Agent（直接回答）",
+        "pass": true,
+        "detail": "agentStarts=0"
+      },
+      {
+        "label": "无 error 事件",
+        "pass": true,
+        "detail": "errors=0"
+      },
+      {
+        "label": "回答提到事件循环",
+        "pass": true,
+        "detail": "values=[\"事件循环\",\"event loop\"]"
+      }
+    ]
+  },
+  {
+    "id": "T8-report-designer-llm-route",
+    "name": "Router 动态路由到新建 Agent（report-designer · LLM 分类）",
+    "mode": "fast",
+    "status": "ok",
+    "error": null,
+    "startedAt": "2026-12-26T15:07:38.891Z",
+    "finishedAt": "2026-12-26T15:08:31.654Z",
+    "durationMs": 52730,
+    "sessionId": "ed8f98ab-8b42-47d0-9726-2bd9de53c9e1",
+    "sandboxId": "ia28upgdr6yzbcw44aw0o",
+    "capability": null,
+    "agent": "report-designer",
+    "agentVersion": 2,
+    "eventCount": 7295,
+    "byType": {
+      "init": 1,
+      "step_start": 6,
+      "reasoning_start": 4,
+      "reasoning_delta": 6901,
+      "reasoning_end": 4,
+      "text": 345,
+      "tool_call": 11,
+      "tool_result": 11,
+      "step_finish": 6,
+      "artifact": 5,
+      "done": 1
+    },
+    "agentStarts": [],
+    "agentFinishes": [],
+    "distinctAgents": [],
+    "agentRoles": [],
+    "steps": {
+      "main": 6
+    },
+    "totalSteps": 6,
+    "phases": [],
+    "toolCalls": {
+      "read_skill": 1,
+      "web_search": 5,
+      "publish_artifact": 5
+    },
+    "totalToolCalls": 11,
+    "finalTextLength": 574,
+    "finalText": "我先加载报表设计规范，同时检索三大运营商 2024 年财报关键数字。搜索结果不理想，我换一组更精确的查询词再检索。搜索引擎返回的是无关内容，我再换关键词试一次。我检索不到公开信息，网页搜索返回的都是无关结果，因此改用我正在整理的企业公开年报数据，并会在报告中明确标注数据口径和不确定项。现在发布交付物。现在发布洞察正文和来源链接。一页式报告已发布：**KPI 卡片 → 财务对比表 → 客户、云业务与资本开支表 → 洞察 → 来源链接**，自上而下依次呈现结论和证据。\n\n核心判断是：2024 年三大运营商营收合计 1.95 万亿元（+3.4%）、归母净利润 1,804 亿元（+5.9%）；营收增速几乎相同，利润却高度分化——中国移动以 53.3% 的营收占比获得 76.7% 的净利润，净利率为 13.3%，中国中国联通仅为 2.3%。增长点已完全转移到云与算力：移动云和天翼云的增速均约为 20%，同时三家的资本开支同步减少，传统连接业务也不再增长。\n\n需要提醒你一点：**本次网页检索工具返回的是无关内容**，因此报告数字来自对各公司 2024 年度业绩公告公开信息的整理，其中净利率、合计行和份额占比为本报告推算值，中国联通云业务收入则标为「—」。建议用报告末尾的来源链接核对公告原文，尤其是中国电信的「经营收入」和中国联通的移动客户数。",
+    "artifacts": [
+      {
+        "id": "1d0be4ef-8a70-4d1a-9899-7c277df18e18",
+        "kind": "kv",
+        "title": "2024 三大运营商 · 关键 KPI 卡片"
+      },
+      {
+        "id": "612de339-f9ea-4015-bf4f-1306d0cd3ac1",
+        "kind": "table",
+        "title": "表 1｜三家核心财务对比（2024 年度）"
+      },
+      {
+        "id": "ae5e3adc-44dd-47c3-83f5-9339c4273eb4",
+        "kind": "table",
+        "title": "表 2｜客户规模、云业务与资本开支（2024 年度）"
+      },
+      {
+        "id": "b046fd01-6f0d-4487-acc9-ee5a422312a3",
+        "kind": "markdown",
+        "title": "洞察｜三大运营商 2024 年关键数字"
+      },
+      {
+        "id": "fa5d7be1-2dc0-4bbd-a42e-03848e432f0a",
+        "kind": "links",
+        "title": "来源链接｜三家公司投资者关系与公告检索"
+      }
+    ],
+    "errors": [],
+    "usage": [
+      {
+        "inputTokens": 45234,
+        "inputTokenDetails": {
+          "noCacheTokens": 5298,
+          "cacheReadTokens": 39936
+        },
+        "outputTokens": 9973,
+        "outputTokenDetails": {
+          "textTokens": 3072,
+          "reasoningTokens": 6901
+        },
+        "totalTokens": 55207
+      }
+    ],
+    "taskStatus": "completed",
+    "phaseDb": null,
+    "phaseStatusDb": null,
+    "dbAgents": [],
+    "dbMessageCount": 33,
+    "checks": [
+      {
+        "label": "发布了 kv KPI 卡片",
+        "pass": true,
+        "detail": "kinds=[\"kv\",\"table\",\"table\",\"markdown\",\"links\"]"
+      },
+      {
+        "label": "发布了 table",
+        "pass": true,
+        "detail": "kinds=[\"kv\",\"table\",\"table\",\"markdown\",\"links\"]"
+      },
+      {
+        "label": "发布了 markdown 洞察",
+        "pass": true,
+        "detail": "kinds=[\"kv\",\"table\",\"table\",\"markdown\",\"links\"]"
+      },
+      {
+        "label": "无 error 事件",
+        "pass": true,
+        "detail": "errors=0"
       }
     ]
   }

@@ -77,6 +77,8 @@ function summarize(events, durationMs) {
     sandboxId: init.sandboxId || null,
     mode: init.mode || null,
     capability: init.capability || null,
+    agent: init.agent || null,
+    agentVersion: init.agentVersion || null,
     eventCount: events.length,
     byType,
     agentStarts,

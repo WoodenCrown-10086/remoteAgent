@@ -127,6 +127,78 @@ export const artifacts = sqliteTable(
 export type Artifact = typeof artifacts.$inferSelect;
 export type NewArtifact = typeof artifacts.$inferInsert;
 
+// ── Agent 平台（v2 MVP）：Agent Registry / Tool / Skill / Methodology / 路由决策 ──
+
+export const agentDefs = sqliteTable(
+  'agent_defs',
+  {
+    id: text('id').primaryKey(),
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    status: text('status').notNull().default('active'), // active | disabled
+    version: integer('version').notNull().default(1),
+    config: text('config').notNull(), // JSON AgentConfig
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('idx_agent_defs_slug').on(t.slug)],
+);
+
+export type AgentDefRow = typeof agentDefs.$inferSelect;
+
+export const toolDefs = sqliteTable('tool_defs', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  capabilities: text('capabilities').notNull().default('[]'),
+  requires: text('requires').notNull().default('[]'),
+  status: text('status').notNull().default('active'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export type ToolDefRow = typeof toolDefs.$inferSelect;
+
+export const skillDefs = sqliteTable('skill_defs', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  body: text('body').notNull().default(''),
+  triggers: text('triggers').notNull().default(''),
+  version: integer('version').notNull().default(1),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export type SkillDefRow = typeof skillDefs.$inferSelect;
+
+export const methodologyDefs = sqliteTable('methodology_defs', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  content: text('content').notNull().default(''),
+  version: integer('version').notNull().default(1),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export type MethodologyDefRow = typeof methodologyDefs.$inferSelect;
+
+export const routingDecisions = sqliteTable('routing_decisions', {
+  id: text('id').primaryKey(),
+  sessionId: text('session_id'),
+  prompt: text('prompt').notNull().default(''),
+  agentSlug: text('agent_slug'),
+  method: text('method').notNull(), // explicit | rule | embedding | llm | fallback
+  confidence: text('confidence'),
+  reason: text('reason'),
+  candidates: text('candidates'),
+  createdAt: text('created_at').notNull(),
+});
+
+export type RoutingDecisionRow = typeof routingDecisions.$inferSelect;
+
 // ── interview_settings 面试提醒配置表（单例，id 恒为 1）──
 
 export const interviewSettings = sqliteTable('interview_settings', {

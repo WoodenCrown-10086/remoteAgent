@@ -86,5 +86,18 @@
       { "type": "noErrors", "label": "无 error 事件" },
       { "type": "hasArtifactKind", "kind": "table", "label": "发布了 table 交付物" }
     ]
+  },
+  {
+    "id": "T8-report-designer-llm-route",
+    "name": "Router 动态路由到新建 Agent（report-designer）",
+    "mode": "fast",
+    "prompt": "把 2024 年三大运营商（中国移动、中国电信、中国联通）的关键经营数字，做成一份设计很漂亮的一页式报告，要有结论和来源。",
+    "timeoutMs": 900000,
+    "checks": [
+      { "type": "hasArtifactKind", "kind": "kv", "label": "发布了 kv KPI 卡片" },
+      { "type": "hasArtifactKind", "kind": "table", "label": "发布了 table" },
+      { "type": "hasArtifactKind", "kind": "markdown", "label": "发布了 markdown 洞察" },
+      { "type": "noErrors", "label": "无 error 事件" }
+    ]
   }
 ]

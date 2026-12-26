@@ -1,5 +1,7 @@
 import { promises as fs } from 'fs';
 import path from 'path';
+import { getDb } from '@/db/db';
+import * as dbSchema from '@/db/schema';
 
 export interface Skill {
   /** skill 标识，如 react-tdd */
@@ -86,6 +88,24 @@ let _skillsCache: Skill[] | null = null;
 
 export async function loadSkills(): Promise<Skill[]> {
   if (_skillsCache) return _skillsCache;
+
+  // Agent 平台（v2）：skill_defs 注册表优先（admin 增删后 invalidateSkillCache 即可生效）
+  try {
+    const rows = await getDb().select().from(dbSchema.skillDefs);
+    if (rows.length > 0) {
+      _skillsCache = rows.map((r) => ({
+        name: r.name,
+        description: r.description,
+        body: r.body,
+        triggers: r.triggers || undefined,
+        source: 'user' as const,
+      }));
+      return _skillsCache;
+    }
+  } catch {
+    // DB 未初始化 / 异常 → 回退到文件（兼容旧行为）
+  }
+
   const [system, user] = await Promise.all([
     loadFromDir(SYSTEM_SKILLS_DIR, 'system'),
     loadFromDir(USER_SKILLS_DIR, 'user'),
