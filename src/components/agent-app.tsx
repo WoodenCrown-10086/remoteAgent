@@ -174,6 +174,16 @@ export default function AgentApp() {
   const [currentStep, setCurrentStep] = useState<number | null>(null);
   const [phase, setPhase] = useState<AgentPhase | null>(null);
 
+  // ── 执行模式：快速（跳过 planner 共识 / reviewer / evaluator）或完整；持久化到 localStorage ──
+  const [agentMode, setAgentMode] = useState<'fast' | 'full'>(() => {
+    if (typeof window === 'undefined') return 'full';
+    try {
+      return localStorage.getItem('agentMode') === 'fast' ? 'fast' : 'full';
+    } catch {
+      return 'full';
+    }
+  });
+
   // ── 后台任务状态轮询 + 增量消息拉取 ──
   // 页面开着时由 SSE 实时更新；刷新/重进后靠轮询恢复"执行中"感知：
   // - 每 3s 查任务状态（running 期间）
@@ -330,6 +340,15 @@ export default function AgentApp() {
       localStorage.removeItem('currentSessionId');
     }
   }, [sessionId]);
+
+  // ── 执行模式变化时持久化到 localStorage ──
+  useEffect(() => {
+    try {
+      localStorage.setItem('agentMode', agentMode);
+    } catch {
+      /* ignore */
+    }
+  }, [agentMode]);
 
   // ── 加载历史消息（全量加载，兼容旧分片数据；不做 limit 截断，避免把一条回复切碎） ──
   const loadHistory = useCallback(async (sid: string) => {
@@ -794,6 +813,7 @@ export default function AgentApp() {
       const body: Record<string, unknown> = {
         prompt: message,
         action: killAfter ? 'kill' : 'pause',
+        mode: agentMode,
       };
       if (sandboxId) body.sandboxId = sandboxId;
       if (sessionId) body.sessionId = sessionId;
@@ -874,8 +894,11 @@ export default function AgentApp() {
                 setSandboxId(event.sandboxId);
                 setSandboxStatus(event.sandboxCreated ? '新创建' : '已恢复');
                 if (event.sessionId) setSessionId(event.sessionId);
+                // 服务端实际使用的模式（若 env AGENT_MODE=fast 覆盖了前端选择，这里会以实际为准）
+                if (event.mode === 'fast' || event.mode === 'full') setAgentMode(event.mode);
                 addLog(
-                  `🟢 沙箱 ${event.sandboxId?.slice(0, 12)}... ${event.sandboxCreated ? '已创建' : '已连接'}`,
+                  `🟢 沙箱 ${event.sandboxId?.slice(0, 12)}... ${event.sandboxCreated ? '已创建' : '已连接'}` +
+                    (event.mode === 'fast' ? ' · 快速模式' : event.mode === 'full' ? ' · 完整模式' : ''),
                   'info',
                 );
                 break;
@@ -1144,12 +1167,38 @@ export default function AgentApp() {
                         : sandboxStatus || '等待任务输入'}
               </p>
             </div>
-            {(loading || taskStatus === 'running') && (
-              <div className="ml-auto flex w-36 items-center gap-2">
-                <Activity size={14} className="animate-pulse text-blue-500" />
-                <Progress value={65} className="h-1.5 flex-1" />
+            <div className="ml-auto flex items-center gap-3">
+              {(loading || taskStatus === 'running') && (
+                <div className="flex w-36 items-center gap-2">
+                  <Activity size={14} className="animate-pulse text-blue-500" />
+                  <Progress value={65} className="h-1.5 flex-1" />
+                </div>
+              )}
+              {/* 执行模式切换：快速 / 完整（任务开始时生效，运行中禁用） */}
+              <div
+                className="flex shrink-0 items-center rounded-md border bg-muted/50 p-0.5 text-xs"
+                title="快速：跳过 planner 共识 / reviewer / evaluator（更快）；完整：走完整评审流程。任务开始时生效。"
+                role="group"
+                aria-label="执行模式"
+              >
+                {(['fast', 'full'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    disabled={loading || taskStatus === 'running'}
+                    aria-pressed={agentMode === m}
+                    onClick={() => setAgentMode(m)}
+                    className={`rounded px-2 py-1 transition-colors disabled:opacity-50 ${
+                      agentMode === m
+                        ? 'bg-background font-medium text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {m === 'fast' ? '快速' : '完整'}
+                  </button>
+                ))}
               </div>
-            )}
+            </div>
           </div>
 
           {/* 子 Agent 状态 */}

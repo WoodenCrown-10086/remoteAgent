@@ -37,6 +37,9 @@ POST /api/hello { "prompt": "...", "mode": "fast" }    // 或 .env 里 AGENT_MOD
   主 Agent 直接 `dispatch` coder → 自动验证 → 总结。
 - fast 模式不注入 `plan` 工具（避免误调）。
 - 默认（不带 mode）仍是完整模式。
+- **前端切换**：聊天 header 右上角的「快速 / 完整」分段按钮（`agent-app.tsx` 的 `agentMode` state，
+  localStorage `agentMode` 持久化，POST body 带 `mode` 字段；任务运行中禁用；`init` 事件回来时按服务端实际 `mode` 同步）。
+  注意：若 `.env` 里 `AGENT_MODE=fast`，环境变量会覆盖前端选择（强制全部 fast）。
 
 实测（2026-12-25，同一「启动静态 HTTP 服务」题）：
 fast **61.8s / 1 agent / 18 steps** vs full **299.7s / 9 agents / 60 steps** → 约 **4.85×** 提速。
