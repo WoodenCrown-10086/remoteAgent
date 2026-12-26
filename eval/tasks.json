@@ -73,5 +73,18 @@
       { "type": "phasePassed", "phase": "testing", "label": "验证阶段通过" },
       { "type": "noErrors", "label": "无 error 事件" }
     ]
+  },
+  {
+    "id": "T7-data-table-fast",
+    "name": "数据整理 → 表格（data-report 能力 · 快速模式）",
+    "mode": "fast",
+    "prompt": "请帮我收集并整理一份表格：2024 年中国三大运营商（中国移动、中国电信、中国联通）的移动用户数、5G 用户数、营收。请用表格展示，并给出来源。",
+    "timeoutMs": 900000,
+    "checks": [
+      { "type": "hasAgentRole", "role": "data-analyst", "label": "派了 data-analyst" },
+      { "type": "phasePassed", "phase": "verifying", "label": "数据验证通过" },
+      { "type": "noErrors", "label": "无 error 事件" },
+      { "type": "hasArtifactKind", "kind": "table", "label": "发布了 table 交付物" }
+    ]
   }
 ]

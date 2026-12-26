@@ -1,6 +1,7 @@
 import { tool } from 'ai';
 import { z } from 'zod';
 import type { Sandbox } from '@e2b/code-interpreter';
+import { runNodeScript } from './run-node-script';
 
 const inputSchema = z.object({
   url: z
@@ -105,10 +106,7 @@ const maxBytes = ${maxBytes || 50000};
 `.trim();
 
       try {
-        const result = await sandbox.commands.run(
-          `node -e ${JSON.stringify(script)}`,
-          { timeoutMs: 45_000 },
-        );
+        const result = await runNodeScript(sandbox, script, 45_000);
 
         // node 脚本把结果 JSON 打印到 stdout
         const raw = (result.stdout || '').trim();

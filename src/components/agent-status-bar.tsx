@@ -10,6 +10,7 @@ import {
   Loader2,
   CheckCircle2,
   XCircle,
+  Database,
 } from 'lucide-react';
 
 export interface AgentStatus {
@@ -33,6 +34,10 @@ export const PHASE_LABEL: Record<string, string> = {
   reviewing: '审查',
   evaluating: '评估',
   testing: '测试门禁',
+  // 数据整理能力（data-report）的阶段 / 角色
+  analyzing: '数据整理',
+  researching: '检索',
+  verifying: '数据验证',
   done: '完成',
   error: '失败',
 };
@@ -43,6 +48,8 @@ const ROLE_ICON: Record<string, ReactNode> = {
   coder: <Code2 size={12} />,
   reviewer: <Search size={12} />,
   evaluator: <BadgeCheck size={12} />,
+  'data-analyst': <Database size={12} />,
+  'data-reviewer': <Search size={12} />,
 };
 
 const ROLE_LABEL: Record<string, string> = {
@@ -51,6 +58,8 @@ const ROLE_LABEL: Record<string, string> = {
   coder: '编码',
   reviewer: '审查',
   evaluator: '评估',
+  'data-analyst': '数据整理',
+  'data-reviewer': '数据审核',
 };
 
 export default function AgentStatusBar({

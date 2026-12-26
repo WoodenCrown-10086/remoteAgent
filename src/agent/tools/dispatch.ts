@@ -24,22 +24,34 @@ export interface DispatchInput {
   dependsOn?: string[];
 }
 
+export interface DispatchToolOptions {
+  /** 当前能力注册的角色名（决定 dispatch 的 role 枚举） */
+  roles: string[];
+}
+
 /**
  * 主 Agent 的派发工具：批量注册同角色子任务、并行调度、同步等待全部完成 + 门禁。
  * dispatchFn = orchestrator.dispatchBatch。
  * 返回聚合报告 + gateFailures（未放行原因，供主 Agent 决策打回）。
+ *
+ * roles 由「能力（capability）」传入，不同能力的角色集合不同（coding: planner/coder/...；
+ * data-report: data-analyst / data-reviewer ...）。
  */
 export function createDispatchTool(
   dispatchFn: (input: DispatchInput) => Promise<DispatchBatchResult>,
+  options?: DispatchToolOptions,
 ) {
+  const roleNames = options?.roles?.length
+    ? options.roles
+    : ['planner', 'coder', 'reviewer', 'evaluator'];
   return tool({
     description:
       '批量并行派发子任务给指定角色的子 Agent 执行（同步等待全部完成）。' +
       '同一角色的多个任务会并行执行（受并行度限制）。' +
-      'planner 完成后才能派发 coder；reviewer 审查 coder 产出；evaluator 是准出门禁。' +
+      `可用角色：${roleNames.join(' / ')}（具体分工看你的 system prompt）。` +
       '返回聚合报告 + 门禁结果（gateFailures 为未放行原因）。dependsOn 声明这些任务共同依赖的任务 id。',
     inputSchema: z.object({
-      role: z.enum(['planner', 'coder', 'reviewer', 'evaluator']),
+      role: z.enum(roleNames as [string, ...string[]]),
       tasks: z
         .array(
           z.object({

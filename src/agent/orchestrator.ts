@@ -1,6 +1,7 @@
 import { runAgent } from './runner';
-import type { AgentRoleName } from './roles';
+import type { AgentRoleName, AgentRole } from './roles';
 import { ROLE_POOL, buildRoleTools } from './roles';
+import { resolveModelId } from './model-router';
 import type { EmbeddingProvider } from './memory/types';
 import { ContextManager } from './memory/context-manager';
 import type { Sandbox } from '@e2b/code-interpreter';
@@ -10,14 +11,6 @@ import { createReportArtifactTool } from './tools/report-artifact';
 import { createReportSkillGapTool } from './tools/report-skill-gap';
 
 export type TaskStatus = 'pending' | 'running' | 'done' | 'failed' | 'passed';
-
-/** 角色 → 阶段 key（与前端 AgentStatusBar 的 PHASE_LABEL 对应） */
-const ROLE_PHASE: Record<AgentRoleName, string> = {
-  planner: 'planning',
-  coder: 'coding',
-  reviewer: 'reviewing',
-  evaluator: 'evaluating',
-};
 
 export interface TaskNode {
   id: string;
@@ -68,6 +61,17 @@ export interface OrchestratorOpts {
   gateVerify?: (report: AgentReport) => Promise<{ ok: boolean; reason?: string }>;
   /** 验证阶段：coder 批次产出门禁通过后、reviewer 之前自动执行（分层验证 / 按需） */
   testGate?: (ctx: { artifacts: string[]; tasks: string[] }) => Promise<{ ok: boolean; reason?: string }>;
+  /**
+   * 角色表（由能力 capability 提供）。不传则默认用内置的 coding 角色
+   * （planner / coder / reviewer / evaluator），保持向后兼容。
+   */
+  roles?: Record<string, AgentRole>;
+  /** 能力专属的额外工具（按角色追加，例如数据能力的 publish_artifact） */
+  extraRoleTools?: (role: AgentRole) => Record<string, any>;
+  /** 当前能力 id（用于模型路由 / 日志） */
+  capabilityId?: string;
+  /** 「验证」阶段发什么 phase 名（默认 testing；数据能力可用 verifying 等） */
+  verifyPhase?: string;
 }
 
 export class Orchestrator {
@@ -75,6 +79,7 @@ export class Orchestrator {
   private running = 0;
   private maxParallel: number;
   private maxRetries: number;
+  private roles: Record<string, AgentRole>;
   private seqCounter = 0;
   /** 最近一次发出的阶段：用于避免「测试门禁」结果被编码阶段的 passed 覆盖 */
   private lastPhase: string | null = null;
@@ -91,6 +96,7 @@ export class Orchestrator {
   constructor(private opts: OrchestratorOpts) {
     this.maxParallel = opts.maxParallel ?? 3;
     this.maxRetries = opts.maxRetries ?? 2;
+    this.roles = opts.roles ?? ROLE_POOL;
   }
 
   /** 注册并调度一个子任务（主 Agent dispatch 工具调用） */
@@ -140,7 +146,7 @@ export class Orchestrator {
     gatePassed: boolean;
     gateFailures: string[];
   }> {
-    const phase = ROLE_PHASE[role] || role;
+    const phase = this.roles[role]?.phase || role;
     this.emitPhase(phase, 'running');
     const ids = await Promise.all(
       tasks.map((t) => this.dispatch(role, t.task, dependsOn, t.id)),
@@ -163,24 +169,25 @@ export class Orchestrator {
     });
     const gated = await this.runGate(reports);
 
-    // 「验证」独立阶段（在 coder 与 reviewer 之间）：coder 批次产出门禁通过后，自动跑分层验证
-    const coderReports = reports.filter((r) => r.role === 'coder');
-    if (role === 'coder' && gated.gatePassed && this.opts.testGate && coderReports.length > 0) {
-      this.emitPhase('testing', 'running');
+    // 「验证」独立阶段：由角色定义里的 verifyAfter 决定（coding 的 coder 就是 true）
+    const verifyReports = reports.filter((r) => this.roles[r.role]?.verifyAfter);
+    const verifyPhase = this.opts.verifyPhase || 'testing';
+    if (gated.gatePassed && this.opts.testGate && verifyReports.length > 0) {
+      this.emitPhase(verifyPhase, 'running');
       try {
         const tv = await this.opts.testGate({
-          artifacts: coderReports.flatMap((r) => r.artifacts || []),
-          tasks: coderReports.map((r) => r.task),
+          artifacts: verifyReports.flatMap((r) => r.artifacts || []),
+          tasks: verifyReports.map((r) => r.task),
         });
         this.emitPhase(
-          'testing',
+          verifyPhase,
           tv.ok ? 'passed' : 'failed',
           tv.ok ? undefined : (tv.reason || '').slice(0, 300),
         );
         if (!tv.ok) {
           gated.gatePassed = false;
           gated.gateFailures.push(`验证阶段未通过: ${tv.reason || '验证失败'}`);
-          for (const r of coderReports) {
+          for (const r of verifyReports) {
             r.gatePassed = false;
             r.gateReason = tv.reason;
           }
@@ -188,12 +195,12 @@ export class Orchestrator {
       } catch (e: any) {
         gated.gatePassed = false;
         gated.gateFailures.push(`验证阶段异常: ${e?.message || e}`);
-        this.emitPhase('testing', 'failed', String(e?.message || e).slice(0, 300));
+        this.emitPhase(verifyPhase, 'failed', String(e?.message || e).slice(0, 300));
       }
     }
 
-    // 若刚跑过「验证」阶段，保留 testing 的阶段结果，不要用编码阶段的 passed 覆盖它
-    if (this.lastPhase !== 'testing') {
+    // 若刚跑过「验证」阶段，保留它的阶段结果，不要用上一个阶段的 passed 覆盖它
+    if (this.lastPhase !== verifyPhase) {
       this.emitPhase(phase, gated.gatePassed ? 'passed' : 'failed');
     }
     return gated;
@@ -355,7 +362,7 @@ export class Orchestrator {
       const ready = this.readyTasks();
       if (ready.length === 0) break;
       const next = ready.find((t) => {
-        const limit = ROLE_POOL[t.role].parallelLimit;
+        const limit = this.roles[t.role]?.parallelLimit;
         if (limit === undefined) return true;
         const sameRoleRunning = [...this.tasks.values()].filter(
           (x) => x.role === t.role && x.status === 'running',
@@ -373,9 +380,14 @@ export class Orchestrator {
     const artifacts: string[] = [];
     const missingSkills: string[] = [];
     try {
-      const role = ROLE_POOL[node.role];
+      const role = this.roles[node.role];
+      if (!role) throw new Error(`未知角色: ${node.role}（该能力没有注册这个角色）`);
       let systemPrompt = role.systemPrompt;
-      let tools = buildRoleTools(role, this.opts.sandbox);
+      // 能力专属工具（如数据能力的 publish_artifact）按角色追加
+      let tools = {
+        ...buildRoleTools(role, this.opts.sandbox),
+        ...(this.opts.extraRoleTools?.(role) ?? {}),
+      };
 
       // 所有子 Agent：统一注入 skill 段（列表 + 靠分发规则）+ report_skill_gap（缺能力上报）
       const skills = await loadSkills();
@@ -387,8 +399,8 @@ export class Orchestrator {
         }),
       };
 
-      // coder 额外：注入产物声明工具（准出门禁校验产物真实存在）
-      if (role.role === 'coder') {
+      // 声明式角色（如 coding 的 coder）额外注入产物声明工具（准出门禁校验产物真实存在）
+      if (role.declaresArtifacts) {
         tools = {
           ...tools,
           report_artifact: createReportArtifactTool((paths) => {
@@ -429,6 +441,12 @@ export class Orchestrator {
         apiKey: this.opts.apiKey,
         agentId: node.id,
         agentRole: node.role,
+        // 模型路由：按「能力 + 角色」解析（可在 env 配置，前端/用户不感知）
+        modelId: resolveModelId({
+          capabilityId: this.opts.capabilityId,
+          role: node.role,
+          explicit: role.model,
+        }),
         // 子 Agent 生命周期 hooks：onComplete 记录验收结果供门禁判定
         hooks: {
           onComplete: async ({ summary }) => {

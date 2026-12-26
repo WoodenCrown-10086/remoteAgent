@@ -44,6 +44,8 @@ export interface AgentLoopParams {
   apiKey?: string;
   agentId?: string;
   agentRole?: string;
+  /** 模型 id（由模型路由 resolveModelId 解析；不传则用默认 deepseek-v4-flash） */
+  modelId?: string;
   signal?: AbortSignal;
 }
 
@@ -148,6 +150,7 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<void> {
     apiKey,
     agentId,
     agentRole,
+    modelId,
     signal,
   } = params;
 
@@ -167,7 +170,7 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<void> {
     let result: any;
     try {
       result = await streamText({
-        model: createDeepseek(apiKey)('deepseek-v4-flash'),
+        model: createDeepseek(apiKey)(modelId || 'deepseek-v4-flash'),
         system: systemPrompt,
         messages,
         tools,

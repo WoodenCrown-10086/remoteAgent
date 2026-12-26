@@ -18,6 +18,8 @@ export interface RunAgentParams {
   agentId?: string;
   /** Agent 角色 */
   agentRole?: string;
+  /** 模型 id（由模型路由 resolveModelId 解析；不传则用默认模型） */
+  modelId?: string;
   /** 生命周期 hooks（透传给 runAgentLoop） */
   hooks?: AgentLifecycleHooks;
   /** 任务结束回调（done/error 后调用，用于沙箱清理等；后台任务模式不依赖 SSE 连接） */
@@ -44,6 +46,7 @@ export function runAgent(params: RunAgentParams): ReadableStream {
     apiKey,
     agentId,
     agentRole,
+    modelId,
     hooks,
     onTaskDone,
   } = params;
@@ -110,6 +113,7 @@ export function runAgent(params: RunAgentParams): ReadableStream {
         apiKey,
         agentId,
         agentRole,
+        modelId,
       });
 
       try {

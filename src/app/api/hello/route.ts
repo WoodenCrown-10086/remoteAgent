@@ -1,6 +1,8 @@
 import { Sandbox } from '@e2b/code-interpreter';
 import { Orchestrator } from '@/agent/orchestrator';
-import { buildSystemPrompt } from '@/agent/prompts';
+import { resolveCapability } from '@/agent/capabilities';
+import type { CapabilityContext, ArtifactInput } from '@/agent/capabilities';
+import { resolveModelId } from '@/agent/model-router';
 import { runAgent, createPersistCallback } from '@/agent/runner';
 import { taskManager } from '@/lib/task-manager';
 import { ContextManager } from '@/agent/memory/context-manager';
@@ -15,12 +17,12 @@ import {
   getNextSequence,
   upsertAgentTask,
   clearAgentTasks,
+  insertArtifact,
 } from '@/db/db';
 import { createReadSkillTool } from '@/agent/tools';
 import { createDispatchTool } from '@/agent/tools/dispatch';
 import { createPlanTool } from '@/agent/tools/plan';
 import { sendC2CMessage } from '@/lib/qq-bot';
-import { runTestGate } from '@/agent/test-gate';
 import { buildQqTaskMessage } from '@/lib/qq-notify';
 
 export const dynamic = 'force-dynamic';
@@ -32,6 +34,13 @@ export async function POST(req: Request) {
   // 快速模式：跳过 3-planner 共识 / reviewer / evaluator，只走 coder（+ 自动验证）→ 总结
   const agentMode: 'fast' | 'full' =
     body.mode === 'fast' || process.env.AGENT_MODE === 'fast' ? 'fast' : 'full';
+
+  // ── 能力路由（capability）：根据用户意图自动选能力；body.capability 可显式指定 ──
+  // 目前注册：coding（原有多 Agent 编码流程）、data-report（数据整理 → 表格 → 前端渲染）
+  const capability = resolveCapability(
+    prompt,
+    typeof body.capability === 'string' ? body.capability : undefined,
+  );
 
   // ── 从请求头读取 API key（前端设置优先，回退环境变量）──
   const apiKey = req.headers.get('x-api-key') || undefined;
@@ -80,8 +89,8 @@ export async function POST(req: Request) {
     boundSandboxId = sandboxId || undefined;
   }
 
-  // ── 2. System Prompt ──
-  let systemPrompt = await buildSystemPrompt({ prompt, requestedSkills }, agentMode);
+  // ── 2. System Prompt（由所选能力的 buildPrompt 构建：coding 用原 prompt，data-report 用数据的 prompt）──
+  let systemPrompt = await capability.buildPrompt({ prompt, requestedSkills, mode: agentMode });
 
   // ── 2.5 构建上下文（加载历史 + 必要时压缩）──
   // ── 2.6 记忆管理器（增量摘要 + 向量检索）──
@@ -179,84 +188,116 @@ export async function POST(req: Request) {
   let pushSubEvent: ((ev: Record<string, unknown>) => void) | undefined;
   // 主 Agent 最终总结（任务完成后用于 QQ 机器人通知）
   let finalSummary = '';
+
+  // ── 4.0 能力上下文：结构化交付物发布（artifacts 表 + SSE `artifact` 事件）──
+  // 所有 orchestrator / 能力事件共用的出口：落库需要的状态 + 推 SSE
+  const publishedThisRun: ArtifactInput[] = [];
+  const onOrchestratorEvent = (data: Record<string, unknown>) => {
+    // 子 Agent 状态落库（刷新后可按 session 查询恢复）
+    const d = data as {
+      type?: string;
+      agentId?: string;
+      agentRole?: string;
+      task?: string;
+      status?: string;
+    };
+    // 阶段落库（sessions.phase / phase_status）→ 刷新页面/轮询后仍能恢复「当前阶段」
+    if (d.type === 'phase') {
+      const pd = data as { phase?: string; status?: string };
+      updateSession(currentSessionId, {
+        phase: pd.phase ?? null,
+        phaseStatus: pd.status ?? null,
+      }).catch((e) => console.error('[db phase] 更新失败:', e?.message || e));
+    }
+    if (d.type === 'agent_start' && d.agentId && d.agentRole) {
+      upsertAgentTask({
+        sessionId: currentSessionId,
+        agentId: d.agentId,
+        agentRole: d.agentRole,
+        status: 'running',
+        task: d.task,
+      }).catch((e) => console.error('[db agent] upsert 失败:', e.message));
+    } else if (d.type === 'agent_finish' && d.agentId && d.agentRole) {
+      upsertAgentTask({
+        sessionId: currentSessionId,
+        agentId: d.agentId,
+        agentRole: d.agentRole,
+        status: d.status === 'failed' ? 'failed' : 'passed',
+      }).catch((e) => console.error('[db agent] upsert 失败:', e.message));
+    }
+    pushSubEvent?.(data);
+  };
+
+  /** publish_artifact 的落地：写 artifacts 表 → SSE 广播 → 记录本次任务已发布 */
+  const publishArtifact = async (input: ArtifactInput) => {
+    const rec = await insertArtifact({
+      sessionId: currentSessionId,
+      kind: input.kind,
+      title: input.title,
+      description: input.description,
+      payload: input.payload,
+    });
+    publishedThisRun.push(input);
+    onOrchestratorEvent({
+      type: 'artifact',
+      artifact: {
+        id: rec.id,
+        kind: rec.kind,
+        title: rec.title,
+        description: rec.description,
+        payload: input.payload,
+        createdAt: rec.createdAt,
+      },
+    });
+    console.log(`[artifact] 发布 ${rec.kind}「${rec.title}」 → session ${currentSessionId.slice(0, 8)}`);
+    return { id: rec.id, kind: rec.kind, title: rec.title };
+  };
+
+  const capabilityContext: CapabilityContext = {
+    sandbox,
+    sessionId: currentSessionId,
+    prompt,
+    mode: agentMode,
+    apiKey,
+    emit: onOrchestratorEvent,
+    publishArtifact,
+    publishedThisRun,
+  };
+
   const orchestrator = new Orchestrator({
     sandbox,
     sessionId: currentSessionId,
     apiKey,
     embeddingProvider,
     maxParallel: 3,
-    emit: (data) => {
-      // 子 Agent 状态落库（刷新后可按 session 查询恢复）
-      const d = data as {
-        type?: string;
-        agentId?: string;
-        agentRole?: string;
-        task?: string;
-        status?: string;
-      };
-      // 阶段落库（sessions.phase / phase_status）→ 刷新页面/轮询后仍能恢复「当前阶段」
-      if (d.type === 'phase') {
-        const pd = data as { phase?: string; status?: string };
-        updateSession(currentSessionId, {
-          phase: pd.phase ?? null,
-          phaseStatus: pd.status ?? null,
-        }).catch((e) => console.error('[db phase] 更新失败:', e?.message || e));
-      }
-      if (d.type === 'agent_start' && d.agentId && d.agentRole) {
-        upsertAgentTask({
-          sessionId: currentSessionId,
-          agentId: d.agentId,
-          agentRole: d.agentRole,
-          status: 'running',
-          task: d.task,
-        }).catch((e) => console.error('[db agent] upsert 失败:', e.message));
-      } else if (d.type === 'agent_finish' && d.agentId && d.agentRole) {
-        upsertAgentTask({
-          sessionId: currentSessionId,
-          agentId: d.agentId,
-          agentRole: d.agentRole,
-          status: d.status === 'failed' ? 'failed' : 'passed',
-        }).catch((e) => console.error('[db agent] upsert 失败:', e.message));
-      }
-      pushSubEvent?.(data);
-    },
-    gateVerify: async (report) => {
-      // 真门禁：coder 必须声明产物，且声明的每个文件都必须真实存在
-      // （reviewer/evaluator 的产物是结论文本、无文件清单，不受此约束）
-      if (report.role === 'coder' && report.artifacts.length === 0) {
-        return { ok: false, reason: 'coder 未声明任何产物文件（需调用 report_artifact）' };
-      }
-      for (const p of report.artifacts) {
-        const fullPath = p.startsWith('/') ? p : `/home/user/${p}`;
-        try {
-          await sandbox.files.read(fullPath);
-        } catch {
-          return { ok: false, reason: `产物不存在: ${p}` };
-        }
-      }
-      return { ok: true };
-    },
-    // 验证阶段（在 coder 与 reviewer 之间）：分层验证，按需/按任务类型选层级
-    testGate: async (ctx) => {
-      const r = await runTestGate(sandbox, { ...ctx, prompt });
-      const lv = (r.levels || [])
-        .map((l) => `${l.level}:${l.ran ? (l.ok ? 'pass' : 'fail') : 'skip'}`)
-        .join(',');
-      console.log(
-        `[verify] ok=${r.ok} ran=${r.ran} skipped=${!!r.skipped} levels=[${lv}] command=${r.command || '-'} exit=${r.exitCode ?? '-'}`,
-      );
-      return { ok: r.ok, reason: r.reason };
-    },
+    // 角色表 / 门禁 / 验证 / 工具 全部由能力提供（orchestrator 不再写死 coding 角色）
+    roles: capability.roles,
+    capabilityId: capability.id,
+    verifyPhase: capability.verifyPhase,
+    extraRoleTools: capability.extraRoleTools
+      ? (role) => capability.extraRoleTools!(role, capabilityContext)
+      : undefined,
+    emit: onOrchestratorEvent,
+    gateVerify: capability.gateVerify
+      ? (report) => capability.gateVerify!(report, capabilityContext)
+      : undefined,
+    testGate: capability.verify
+      ? (vctx) => capability.verify!(capabilityContext, vctx)
+      : undefined,
   });
+  console.log(
+    `[capability] ${capability.id} (${capability.name}) mode=${agentMode} roles=[${Object.keys(capability.roles).join(', ')}]`,
+  );
   // tools 字面量类型无 dispatch 属性，沿用 memory_search 的 any 断言注入方式
   (tools as any).dispatch = createDispatchTool(
     async ({ role, tasks, dependsOn }) => {
       // 批量派发：同步等待全部子 Agent 完成 + 门禁
       return orchestrator.dispatchBatch(role, tasks, dependsOn);
     },
+    { roles: Object.keys(capability.roles) },
   );
-  // 首次规划：3 planner 并行 + 交叉评分 + 选平均最高（快速模式不注入 plan 工具）
-  if (agentMode !== 'fast') {
+  // 首次规划：3 planner 并行 + 交叉评分 + 选平均最高（仅支持 plan 的能力 + 非快速模式）
+  if (agentMode !== 'fast' && capability.supportsPlan) {
     (tools as any).plan = createPlanTool(
       (task) => orchestrator.planWithConsensus(task),
     );
@@ -285,7 +326,7 @@ export async function POST(req: Request) {
       sessionId: currentSessionId,
       startSequence: sequence + 1,
       sandboxCreated,
-      meta: { mode: agentMode },
+      meta: { mode: agentMode, capability: capability.id },
     },
     messages: ctx.messages,
     systemPrompt,
@@ -293,6 +334,7 @@ export async function POST(req: Request) {
     apiKey,
     agentId: 'main',
     agentRole: 'main',
+    modelId: resolveModelId({ capabilityId: capability.id, role: 'main' }),
     // 主 Agent 生命周期 hooks（验收/错误记录）
     hooks: {
       onComplete: async ({ summary, rounds }) => {

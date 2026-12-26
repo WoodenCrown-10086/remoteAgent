@@ -63,6 +63,11 @@ function summarize(events, durationMs) {
     .map((e) => e.content)
     .join('');
 
+  // 结构化交付物（publish_artifact → SSE artifact 事件）
+  const artifacts = events
+    .filter((e) => e.type === 'artifact' && e.artifact)
+    .map((e) => ({ id: e.artifact.id, kind: e.artifact.kind, title: e.artifact.title }));
+
   const errors = events.filter((e) => e.type === 'error').map((e) => String(e.error));
   const usage = events.filter((e) => e.type === 'done' && e.usage).map((e) => e.usage);
 
@@ -71,6 +76,7 @@ function summarize(events, durationMs) {
     sessionId: init.sessionId || null,
     sandboxId: init.sandboxId || null,
     mode: init.mode || null,
+    capability: init.capability || null,
     eventCount: events.length,
     byType,
     agentStarts,
@@ -84,6 +90,7 @@ function summarize(events, durationMs) {
     totalToolCalls: Object.values(toolCalls).reduce((a, b) => a + b, 0),
     finalTextLength: finalText.length,
     finalText: finalText.slice(-4000),
+    artifacts,
     errors,
     usage,
   };
@@ -127,6 +134,10 @@ function runChecks(task, s) {
         case 'eventAtLeast':
           pass = (s.byType[c.event] || 0) >= c.count;
           detail = `${c.event} ${s.byType[c.event] || 0} >= ${c.count}`;
+          break;
+        case 'hasArtifactKind':
+          pass = (s.artifacts || []).some((a) => a.kind === c.kind);
+          detail = `kinds=${JSON.stringify((s.artifacts || []).map((a) => a.kind))}`;
           break;
         default:
           detail = `unknown check type ${c.type}`;

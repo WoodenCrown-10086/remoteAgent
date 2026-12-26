@@ -3,7 +3,15 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import * as schema from './schema';
 import { eq, desc, and, gt, lt, isNotNull } from 'drizzle-orm';
 import { v4 as uuid } from 'uuid';
-import type { Session, NewSession, Message, NewMessage, AgentTask, InterviewSettings } from './schema';
+import type {
+  Session,
+  NewSession,
+  Message,
+  NewMessage,
+  AgentTask,
+  InterviewSettings,
+  Artifact,
+} from './schema';
 
 // ── 数据库文件路径 ──
 const DB_PATH =
@@ -148,6 +156,19 @@ export async function initDb() {
       last_remind_date TEXT,
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS artifacts (
+      id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT,
+      payload TEXT NOT NULL,
+      agent_id TEXT,
+      task_id TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_artifacts_session ON artifacts(session_id);
   `);
   // 兼容旧库：补充 summary / summary_tokens 列（若不存在）
   try {
@@ -485,6 +506,43 @@ export async function getAgentTasks(sessionId: string): Promise<AgentTask[]> {
 export async function clearAgentTasks(sessionId: string): Promise<void> {
   const db = getDb();
   await db.delete(schema.agentTasks).where(eq(schema.agentTasks.sessionId, sessionId));
+}
+
+// ── artifacts 结构化交付物（table / form / markdown / links / kv …）──
+
+export async function insertArtifact(input: {
+  sessionId: string;
+  kind: string;
+  title: string;
+  description?: string;
+  payload: unknown;
+  agentId?: string;
+  taskId?: string;
+}): Promise<Artifact> {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const row: Artifact = {
+    id: uuid(),
+    sessionId: input.sessionId,
+    kind: input.kind,
+    title: input.title,
+    description: input.description ?? null,
+    payload: JSON.stringify(input.payload ?? null),
+    agentId: input.agentId ?? null,
+    taskId: input.taskId ?? null,
+    createdAt: now,
+  };
+  await db.insert(schema.artifacts).values(row);
+  return row;
+}
+
+export async function getSessionArtifacts(sessionId: string): Promise<Artifact[]> {
+  const db = getDb();
+  return db
+    .select()
+    .from(schema.artifacts)
+    .where(eq(schema.artifacts.sessionId, sessionId))
+    .orderBy(schema.artifacts.createdAt);
 }
 
 // ── interview_settings 面试提醒配置（单例，id=1）──

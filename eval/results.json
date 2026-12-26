@@ -742,80 +742,6 @@
     ]
   },
   {
-    "id": "T1-qa-fast",
-    "name": "纯问答（event loop）· 快速模式",
-    "mode": "fast",
-    "status": "ok",
-    "error": null,
-    "startedAt": "2026-12-25T14:55:19.295Z",
-    "finishedAt": "2026-12-25T14:55:25.704Z",
-    "durationMs": 6370,
-    "sessionId": "8dd317a4-28e0-463d-9815-16070f3ceaab",
-    "sandboxId": "ivta6vq7b8e47r7os4zh0",
-    "eventCount": 296,
-    "byType": {
-      "init": 1,
-      "step_start": 1,
-      "reasoning_start": 1,
-      "reasoning_delta": 112,
-      "reasoning_end": 1,
-      "text": 178,
-      "step_finish": 1,
-      "done": 1
-    },
-    "agentStarts": [],
-    "agentFinishes": [],
-    "distinctAgents": [],
-    "agentRoles": [],
-    "steps": {
-      "main": 1
-    },
-    "totalSteps": 1,
-    "phases": [],
-    "toolCalls": {},
-    "totalToolCalls": 0,
-    "finalTextLength": 382,
-    "finalText": "**Node.js 的事件循环**是 libuv 驱动的一个循环机制：它让单线程的 JavaScript 也能处理大量并发 I/O。具体做法是把文件、网络等耗时操作交给操作系统或 libuv 线程池异步执行；事件循环本身只在主线程上按阶段（timers → pending callbacks → poll → check → close）不断轮询，等到有事件就绪时再执行对应的回调。\n\n在每一轮，也就是阶段切换之间，事件循环会先清空微任务队列，包括 `process.nextTick` 和 Promise 回调；这就是 `setTimeout(fn, 0)` 与 `Promise.resolve().then(...)` 执行顺序不同的原因。所以简单说，事件循环是“单线程调度 + 异步 I/O 委托”的核心：JS 代码不会阻塞，真正的等待发生在主线程之外。",
-    "errors": [],
-    "usage": [
-      {
-        "inputTokens": 1560,
-        "inputTokenDetails": {
-          "noCacheTokens": 152,
-          "cacheReadTokens": 1408
-        },
-        "outputTokens": 291,
-        "outputTokenDetails": {
-          "textTokens": 179,
-          "reasoningTokens": 112
-        },
-        "totalTokens": 1851
-      }
-    ],
-    "taskStatus": "completed",
-    "phaseDb": null,
-    "phaseStatusDb": null,
-    "dbAgents": [],
-    "dbMessageCount": 3,
-    "checks": [
-      {
-        "label": "不派子 Agent（直接回答）",
-        "pass": true,
-        "detail": "agentStarts=0"
-      },
-      {
-        "label": "无 error 事件",
-        "pass": true,
-        "detail": "errors=0"
-      },
-      {
-        "label": "回答提到事件循环",
-        "pass": true,
-        "detail": "values=[\"事件循环\",\"event loop\"]"
-      }
-    ]
-  },
-  {
     "id": "T6-doudizhu-fast",
     "name": "斗地主小游戏 · 快速模式（复杂任务）",
     "mode": "fast",
@@ -949,6 +875,235 @@
         "label": "无 error 事件",
         "pass": true,
         "detail": "errors=0"
+      }
+    ]
+  },
+  {
+    "id": "T1-qa-fast",
+    "name": "纯问答（event loop）· 快速模式",
+    "mode": "fast",
+    "status": "ok",
+    "error": null,
+    "startedAt": "2026-12-26T11:11:03.907Z",
+    "finishedAt": "2026-12-26T11:11:09.709Z",
+    "durationMs": 5768,
+    "sessionId": "8c4829d6-04c5-47d5-8f28-299b612be58f",
+    "sandboxId": "iooowv73vpdvnmsc6cnqa",
+    "eventCount": 270,
+    "byType": {
+      "init": 1,
+      "step_start": 1,
+      "reasoning_start": 1,
+      "reasoning_delta": 11,
+      "reasoning_end": 1,
+      "text": 253,
+      "step_finish": 1,
+      "done": 1
+    },
+    "agentStarts": [],
+    "agentFinishes": [],
+    "distinctAgents": [],
+    "agentRoles": [],
+    "steps": {
+      "main": 1
+    },
+    "totalSteps": 1,
+    "phases": [],
+    "toolCalls": {},
+    "totalToolCalls": 0,
+    "finalTextLength": 539,
+    "finalText": "Node.js 是单线程的，但通过事件循环（event loop）实现了非阻塞 I/O：它在一个循环里不断检查各个阶段（timers、poll、check 等）的队列，取出已经就绪的回调执行。当遇到 I/O 操作时，Node.js 会把操作交给系统内核或 libuv 线程池处理，然后立即继续往下执行，结果就绪后再把回调放回队列等待执行。因此，耗时操作不会阻塞主线程，这也是 Node.js 适合高并发 I/O 密集型场景的原因。\n\n几个关键点补充：\n\n- **阶段顺序大致为**：timers（setTimeout/setInterval）→ pending callbacks → poll（I/O）→ check（setImmediate）→ close callbacks，每轮之间还会清空 `process.nextTick` 和微任务（Promise）队列。\n- **微任务优先**：`nextTick` 和 Promise 回调会在当前阶段结束后立即执行，不会等到下一轮事件循环，这是常见的时序陷阱来源。\n- **CPU 密集任务仍会阻塞**：因为 JavaScript 执行本身是单线程的，所以计算量大的任务需要 Worker Threads 或拆分成小块处理。",
+    "artifacts": [],
+    "errors": [],
+    "usage": [
+      {
+        "inputTokens": 1553,
+        "inputTokenDetails": {
+          "noCacheTokens": 529,
+          "cacheReadTokens": 1024
+        },
+        "outputTokens": 265,
+        "outputTokenDetails": {
+          "textTokens": 254,
+          "reasoningTokens": 11
+        },
+        "totalTokens": 1818
+      }
+    ],
+    "taskStatus": "completed",
+    "phaseDb": null,
+    "phaseStatusDb": null,
+    "dbAgents": [],
+    "dbMessageCount": 3,
+    "checks": [
+      {
+        "label": "不派子 Agent（直接回答）",
+        "pass": true,
+        "detail": "agentStarts=0"
+      },
+      {
+        "label": "无 error 事件",
+        "pass": true,
+        "detail": "errors=0"
+      },
+      {
+        "label": "回答提到事件循环",
+        "pass": true,
+        "detail": "values=[\"事件循环\",\"event loop\"]"
+      }
+    ]
+  },
+  {
+    "id": "T7-data-table-fast",
+    "name": "数据整理 → 表格（data-report 能力 · 快速模式）",
+    "mode": "fast",
+    "status": "ok",
+    "error": null,
+    "startedAt": "2026-12-26T11:11:17.288Z",
+    "finishedAt": "2026-12-26T11:15:29.273Z",
+    "durationMs": 251947,
+    "sessionId": "f00c62fe-ae71-47f9-80fe-54d449f68200",
+    "sandboxId": "ivcjmoeiuw3plotaqlkk7",
+    "capability": "data-report",
+    "eventCount": 11307,
+    "byType": {
+      "init": 2,
+      "step_start": 44,
+      "reasoning_start": 29,
+      "reasoning_delta": 10459,
+      "reasoning_end": 29,
+      "tool_call": 47,
+      "phase": 3,
+      "agent_start": 1,
+      "text": 597,
+      "tool_result": 47,
+      "step_finish": 44,
+      "artifact": 2,
+      "done": 2,
+      "agent_finish": 1
+    },
+    "agentStarts": [
+      {
+        "agentId": "data-analyst-1",
+        "agentRole": "data-analyst"
+      }
+    ],
+    "agentFinishes": [
+      {
+        "agentId": "data-analyst-1",
+        "status": "passed"
+      }
+    ],
+    "distinctAgents": [
+      "data-analyst-1"
+    ],
+    "agentRoles": [
+      "data-analyst"
+    ],
+    "steps": {
+      "main": 2,
+      "data-analyst-1": 42
+    },
+    "totalSteps": 44,
+    "phases": [
+      {
+        "t": 5133,
+        "phase": "analyzing",
+        "status": "running"
+      },
+      {
+        "t": 249618,
+        "phase": "verifying",
+        "status": "running"
+      },
+      {
+        "t": 249618,
+        "phase": "verifying",
+        "status": "passed"
+      }
+    ],
+    "toolCalls": {
+      "dispatch": 1,
+      "web_search": 5,
+      "web_fetch": 4,
+      "execute_command": 35,
+      "publish_artifact": 2
+    },
+    "totalToolCalls": 47,
+    "finalTextLength": 256,
+    "finalText": "表格已生成并展示在界面上：三家运营商 2024 年营收、移动用户数、5G 用户数已按官方口径整理，并附来源链接与技术备注。\n\n有两点请你留意：**5G 口径不一致**，中国移动披露的是「5G 网络客户」（按实际使用 5G 网络统计），电信、联通披露的是「5G 套餐用户」，因此三者不能直接相加；**中国联通移动用户**官方表述为“规模超 3.4 亿户”（净增 1068 万），未给精确值，表中已如实标注、未做推算。数据取自港交所披露易的三家公司 2024 年度业绩公告与月度运营数据公告，两套数据已交叉核对一致。",
+    "artifacts": [
+      {
+        "id": "79f91a44-b139-450b-9866-b0bcfebe1cec",
+        "kind": "table",
+        "title": "2024 年中国三大电信运营商关键指标对比（移动用户 / 5G 用户 / 营业收入）"
+      },
+      {
+        "id": "30700848-3dc4-448d-9217-8fe48ec78c1e",
+        "kind": "links",
+        "title": "来源清单（2024 年三大运营商年报 / 业绩公告 / 运营数据）"
+      }
+    ],
+    "errors": [],
+    "usage": [
+      {
+        "inputTokens": 1533371,
+        "inputTokenDetails": {
+          "noCacheTokens": 44475,
+          "cacheReadTokens": 1488896
+        },
+        "outputTokens": 19406,
+        "outputTokenDetails": {
+          "textTokens": 9040,
+          "reasoningTokens": 10366
+        },
+        "totalTokens": 1552777
+      },
+      {
+        "inputTokens": 3296,
+        "inputTokenDetails": {
+          "noCacheTokens": 1888,
+          "cacheReadTokens": 1408
+        },
+        "outputTokens": 834,
+        "outputTokenDetails": {
+          "textTokens": 708,
+          "reasoningTokens": 126
+        },
+        "totalTokens": 4130
+      }
+    ],
+    "taskStatus": "completed",
+    "phaseDb": "verifying",
+    "phaseStatusDb": "passed",
+    "dbAgents": [
+      {
+        "agentId": "data-analyst-1",
+        "agentRole": "data-analyst",
+        "status": "passed"
+      }
+    ],
+    "dbMessageCount": 6,
+    "checks": [
+      {
+        "label": "派了 data-analyst",
+        "pass": true,
+        "detail": "role=data-analyst"
+      },
+      {
+        "label": "数据验证通过",
+        "pass": true,
+        "detail": "phase=verifying"
+      },
+      {
+        "label": "无 error 事件",
+        "pass": true,
+        "detail": "errors=0"
+      },
+      {
+        "label": "发布了 table 交付物",
+        "pass": true,
+        "detail": "kinds=[\"table\",\"links\"]"
       }
     ]
   }

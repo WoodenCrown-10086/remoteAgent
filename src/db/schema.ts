@@ -103,6 +103,30 @@ export const agentTasks = sqliteTable(
 export type AgentTask = typeof agentTasks.$inferSelect;
 export type NewAgentTask = typeof agentTasks.$inferInsert;
 
+// ── artifacts 结构化交付物表（table / form / markdown / links / kv …）──
+// 由子 Agent 通过 publish_artifact 工具发布；前端按 kind 渲染（ArtifactView）。
+
+export const artifacts = sqliteTable(
+  'artifacts',
+  {
+    id: text('id').primaryKey(),
+    sessionId: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    description: text('description'),
+    payload: text('payload').notNull(), // JSON
+    agentId: text('agent_id'),
+    taskId: text('task_id'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('idx_artifacts_session').on(t.sessionId)],
+);
+
+export type Artifact = typeof artifacts.$inferSelect;
+export type NewArtifact = typeof artifacts.$inferInsert;
+
 // ── interview_settings 面试提醒配置表（单例，id 恒为 1）──
 
 export const interviewSettings = sqliteTable('interview_settings', {

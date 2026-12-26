@@ -13,6 +13,7 @@ import InterviewSettings from '@/components/interview-settings';
 import type { MessageCardItem } from '@/components/chat/message-card';
 import type { ToolCallCardProps } from '@/components/chat/tool-call-card';
 import AgentStatusBar, { AgentStatus, AgentPhase, PHASE_LABEL } from '@/components/agent-status-bar';
+import ArtifactView, { type ArtifactRecord } from '@/components/artifact-view';
 import { apiFetch } from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -168,6 +169,8 @@ export default function AgentApp() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [sidebarRefreshKey, setSidebarRefreshKey] = useState(0);
   const [agentStatuses, setAgentStatuses] = useState<AgentStatus[]>([]);
+  // ── 结构化交付物（表格 / 表单 / markdown …）— 后端 publish_artifact 发布，前端 ArtifactView 渲染 ──
+  const [artifacts, setArtifacts] = useState<ArtifactRecord[]>([]);
 
   // ── 后台任务状态（断线重进后轮询；页面开着时由 SSE 的 done/error 更新） ──
   const [taskStatus, setTaskStatus] = useState<string | null>(null);
@@ -410,6 +413,17 @@ export default function AgentApp() {
         /* 查询子 Agent 状态失败，忽略（下次 SSE 事件会重新填充） */
       }
 
+      // 恢复结构化交付物（表格/表单…，刷新后从 DB 拉取）
+      try {
+        const artRes = await fetch(`/api/sessions/${sid}/artifacts`);
+        if (artRes.ok) {
+          const artData = await artRes.json();
+          setArtifacts((artData.artifacts || []) as ArtifactRecord[]);
+        }
+      } catch {
+        /* 查询交付物失败，忽略 */
+      }
+
       // 先渲染（隐藏），等 Virtuoso 布局完成后再定位底部并显示——用户全程看不到跳动
       // 定位由下方「首次定位 effect」负责（确保 Virtuoso 已挂载 + 布局完成）
       setHistoryLoading(false);
@@ -514,6 +528,7 @@ export default function AgentApp() {
     setTaskStatus(null);
     setCurrentStep(null);
     setPhase(null);
+    setArtifacts([]);
   }, []);
 
   const handleSessionDelete = useCallback(
@@ -786,8 +801,8 @@ export default function AgentApp() {
     setActivity((prev) => [...prev, { time, ...entry }]);
   };
 
-  const callApi = async (killAfter: boolean) => {
-    const message = prompt.trim();
+  const callApi = async (killAfter: boolean, overrideMessage?: string) => {
+    const message = (overrideMessage ?? prompt).trim();
     if (!message) return;
 
     setLoading(true);
@@ -890,10 +905,25 @@ export default function AgentApp() {
                 break;
               }
 
+              case 'artifact': {
+                // 结构化交付物（publish_artifact 发布）→ ArtifactView 即时渲染
+                const art = event.artifact as ArtifactRecord | undefined;
+                if (art?.id) {
+                  setArtifacts((prev) =>
+                    prev.some((a) => a.id === art.id) ? prev : [...prev, art],
+                  );
+                  addLog(`📦 交付物: ${art.title || art.kind}`, 'info');
+                }
+                break;
+              }
+
               case 'init':
                 setSandboxId(event.sandboxId);
                 setSandboxStatus(event.sandboxCreated ? '新创建' : '已恢复');
                 if (event.sessionId) setSessionId(event.sessionId);
+                if (typeof event.capability === 'string') {
+                  addLog(`🧩 能力: ${event.capability}`, 'info');
+                }
                 // 服务端实际使用的模式（若 env AGENT_MODE=fast 覆盖了前端选择，这里会以实际为准）
                 if (event.mode === 'fast' || event.mode === 'full') setAgentMode(event.mode);
                 addLog(
@@ -1282,6 +1312,22 @@ export default function AgentApp() {
               </div>
             )}
           </div>
+
+          {/* 结构化交付物（表格 / 表单 / …）：publish_artifact 发布 → ArtifactView 渲染 */}
+          {artifacts.length > 0 && (
+            <div className="max-h-[38vh] shrink-0 overflow-y-auto border-t bg-muted/20 px-3 py-2">
+              <div className="mb-1 flex items-center gap-2 text-[11px] font-medium text-muted-foreground">
+                <span>📦 交付物</span>
+                <span className="font-normal">{artifacts.length}</span>
+              </div>
+              <ArtifactView
+                artifacts={artifacts}
+                onSubmit={(text) => {
+                  if (!(loading || taskStatus === 'running')) callApi(false, text);
+                }}
+              />
+            </div>
+          )}
 
           {/* 输入区（独立 memo 组件，打字不重渲染巨型树） */}
           <ChatInput
