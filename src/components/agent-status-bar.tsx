@@ -7,7 +7,6 @@ import {
   Code2,
   Search,
   BadgeCheck,
-  Loader2,
   CheckCircle2,
   XCircle,
   Database,
@@ -27,14 +26,13 @@ export interface AgentPhase {
   detail?: string;
 }
 
-/** 阶段 key → 中文名 */
+/** 阶段 key → 中文名（导出保持不变） */
 export const PHASE_LABEL: Record<string, string> = {
   planning: '规划',
   coding: '编码',
   reviewing: '审查',
   evaluating: '评估',
   testing: '测试门禁',
-  // 数据整理能力（data-report）的阶段 / 角色
   analyzing: '数据整理',
   researching: '检索',
   verifying: '数据验证',
@@ -43,13 +41,13 @@ export const PHASE_LABEL: Record<string, string> = {
 };
 
 const ROLE_ICON: Record<string, ReactNode> = {
-  main: <Bot size={12} />,
-  planner: <ClipboardList size={12} />,
-  coder: <Code2 size={12} />,
-  reviewer: <Search size={12} />,
-  evaluator: <BadgeCheck size={12} />,
-  'data-analyst': <Database size={12} />,
-  'data-reviewer': <Search size={12} />,
+  main: <Bot size={11} />,
+  planner: <ClipboardList size={11} />,
+  coder: <Code2 size={11} />,
+  reviewer: <Search size={11} />,
+  evaluator: <BadgeCheck size={11} />,
+  'data-analyst': <Database size={11} />,
+  'data-reviewer': <Search size={11} />,
 };
 
 const ROLE_LABEL: Record<string, string> = {
@@ -62,68 +60,147 @@ const ROLE_LABEL: Record<string, string> = {
   'data-reviewer': '数据审核',
 };
 
+interface TrackStep {
+  key: string;
+  label: string;
+}
+
+const CODING_STEPS: TrackStep[] = [
+  { key: 'planning', label: '规划' },
+  { key: 'coding', label: '编码' },
+  { key: 'testing', label: '测试门禁' },
+  { key: 'reviewing', label: '审查' },
+  { key: 'evaluating', label: '评估' },
+];
+
+const DATA_STEPS: TrackStep[] = [
+  { key: 'analyzing', label: '数据整理' },
+  { key: 'reviewing', label: '数据审核' },
+  { key: 'verifying', label: '数据验证' },
+];
+
+/**
+ * PRISM VEIL 工作线 + 子 Agent 状态。
+ * 仅把现有 phase / agents 两个只读状态映射成时间线；不触发、不推断、不改写任何任务状态。
+ * 未知阶段不会伪造节点，只仍显示后端传回的子 Agent 信息。
+ */
 export default function AgentStatusBar({
   agents,
   phase,
+  interrupted = false,
 }: {
   agents: AgentStatus[];
   phase?: AgentPhase | null;
+  interrupted?: boolean;
 }) {
+  if (!phase && agents.length === 0) return null;
+
+  const hasDataAgents = agents.some(
+    (a) => a.agentRole === 'data-analyst' || a.agentRole === 'data-reviewer',
+  );
+  const dataPhase = phase?.phase === 'analyzing' || phase?.phase === 'verifying';
+  const useDataTrack = dataPhase || hasDataAgents;
+  const steps = useDataTrack ? DATA_STEPS : CODING_STEPS;
+
+  let currentIndex = -1;
+  if (phase) {
+    if (phase.phase === 'done') {
+      currentIndex = steps.length;
+    } else {
+      currentIndex = steps.findIndex((s) => s.key === phase.phase);
+    }
+  }
+  const hasTrack = phase && currentIndex !== -1 && phase.phase !== 'error';
+
   return (
-    <div className="flex items-center gap-1.5 px-2 py-1 border-b bg-gray-50 shrink-0 flex-wrap">
-      <span className="text-[10px] text-gray-400 font-medium uppercase tracking-wide">Agents</span>
+    <div className="v-workline-bar" aria-label="任务阶段与子 Agent">
+      <div className="v-workline-top">
+        {hasTrack && (
+          <ol className="v-workline-track">
+            {steps.map((step, i) => {
+              const isCurrent =
+                currentIndex === i &&
+                phase!.phase !== 'done';
+              const isFailed = isCurrent && phase!.status === 'failed';
+              const isRunning = isCurrent && phase!.status === 'running';
+              const isAborted = isCurrent && interrupted;
+              const isDone =
+                !isAborted &&
+                (currentIndex > i ||
+                  currentIndex === steps.length ||
+                  (isCurrent && phase!.status === 'passed'));
+              const cls = isAborted
+                ? 'is-current is-aborted'
+                : isFailed
+                ? 'is-current is-failed'
+                : isDone
+                  ? 'is-done'
+                  : isCurrent
+                    ? `is-current${isRunning ? ' is-running' : ''}`
+                    : 'is-future';
 
-      {/* 当前阶段（规划 / 编码 / 审查 / 评估 / 测试门禁 / 完成） */}
-      {phase && (
-        <span
-          title={phase.detail}
-          className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] border font-medium ${
-            phase.status === 'running'
-              ? 'bg-indigo-50 text-indigo-600 border-indigo-200'
-              : phase.status === 'failed'
-                ? 'bg-red-50 text-red-600 border-red-200'
-                : 'bg-emerald-50 text-emerald-600 border-emerald-200'
-          }`}
-        >
-          {phase.status === 'running' ? (
-            <Loader2 size={10} className="animate-spin" />
-          ) : phase.status === 'failed' ? (
-            <XCircle size={10} />
-          ) : (
-            <CheckCircle2 size={10} />
-          )}
-          阶段：{PHASE_LABEL[phase.phase] || phase.phase}
-          {phase.status === 'running'
-            ? ' · 进行中'
-            : phase.status === 'failed'
-              ? ' · 失败'
-              : phase.phase === 'done'
-                ? ''
-                : ' · 通过'}
-        </span>
+              return (
+                <li key={step.key} className={`v-workline-step ${cls}`}>
+                  <div className="v-workline-line">
+                    <span className="v-workline-node" aria-hidden="true">
+                      {isFailed ? (
+                        <XCircle size={9} />
+                      ) : isDone ? (
+                        <CheckCircle2 size={9} />
+                      ) : null}
+                    </span>
+                    <span className="v-workline-num">{String(i + 1).padStart(2, '0')}</span>
+                  </div>
+                  <div className="v-workline-copy">
+                    <b title={step.label}>{step.label}</b>
+                    <small>
+                      {isAborted
+                        ? '已中止'
+                        : isFailed
+                        ? '未通过'
+                        : isCurrent
+                          ? '进行中'
+                          : isDone
+                            ? '已完成'
+                            : '待执行'}
+                    </small>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+
+        {agents.length > 0 && (
+          <div className="v-agent-strip" aria-label="子 Agent 状态">
+            <span className="v-agent-strip-label">Agents</span>
+            {agents.map((a) => (
+              <span
+                key={a.agentId}
+                title={a.task || `${ROLE_LABEL[a.agentRole] || a.agentRole}${a.agentId !== 'main' ? ` · ${a.agentId}` : ''}`}
+                className={`v-agent-chip ${
+                  a.status === 'running'
+                    ? 'is-running'
+                    : a.status === 'failed'
+                      ? 'is-failed'
+                      : 'is-passed'
+                }`}
+              >
+                {ROLE_ICON[a.agentRole] || <Bot size={11} />}
+                <span>{ROLE_LABEL[a.agentRole] || a.agentRole}</span>
+                {a.agentId !== 'main' && (
+                  <span className="v-chip-id">{a.agentId.split('-')[1] ?? ''}</span>
+                )}
+                {a.status === 'running' && <i className="v-chip-run" aria-label="运行中" />}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {phase?.detail && (
+        <p className="v-phase-detail" title={phase.detail}>{phase.detail}</p>
       )}
-
-      {agents.length === 0 && <span className="text-[10px] text-gray-300">（无子 Agent）</span>}
-      {agents.map((a) => (
-        <span
-          key={a.agentId}
-          title={a.task}
-          className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] border ${
-            a.status === 'running'
-              ? 'bg-blue-50 text-blue-600 border-blue-200'
-              : a.status === 'failed'
-                ? 'bg-red-50 text-red-600 border-red-200'
-                : 'bg-green-50 text-green-600 border-green-100'
-          }`}
-        >
-          {ROLE_ICON[a.agentRole] || <Bot size={12} />}
-          {ROLE_LABEL[a.agentRole] || a.agentRole}
-          {a.agentId !== 'main' && (
-            <span className="text-gray-400">{a.agentId.split('-')[1] ?? ''}</span>
-          )}
-          {a.status === 'running' && <Loader2 size={10} className="animate-spin" />}
-        </span>
-      ))}
     </div>
   );
 }

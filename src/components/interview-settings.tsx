@@ -4,12 +4,9 @@ import { useEffect, useState } from 'react';
 import { CalendarClock, Eye, EyeOff, Check, Loader2, KeyRound, Send } from 'lucide-react';
 
 /**
- * 面试提醒配置面板
- * - 填面试看板账号/密码（密码只用于换 API Key，服务端不存密码，只存 Key）
- * - 提醒时间（精确到小时，默认 9 点）
- * - 提前1天提醒 / 当天提醒（可分别开关）
- * - 总开关
- * 配置存服务端 SQLite，定时任务（scripts/interview-reminder.mjs）读取。
+ * 面试提醒配置 · PRISM VEIL
+ * 保留原有读取、保存、测试连通性的全部逻辑；只替换视觉与表单结构。
+ * 账号 / 密码并排，其余长说明独占一行，避免在 446px 检查器内挤压。
  */
 export default function InterviewSettings() {
   const [username, setUsername] = useState('');
@@ -115,72 +112,96 @@ export default function InterviewSettings() {
   const hourOptions = Array.from({ length: 24 }, (_, i) => i);
 
   return (
-    <div className="p-4">
-      <p className="text-xs leading-relaxed text-gray-500">
-        对接「面试进度看板」，每天早上到点提醒当天/明天的已预约面试，并附带 AI 复习建议。
-        账号密码仅用于换取看板 API Key，<b>密码不会保存到服务器</b>。
+    <div className="v-form v-interview">
+      <div className="v-connect-strip">
+        <div className="v-connect-cell">
+          <small>INTERVIEW BOARD</small>
+          <b className={configured ? '' : 'is-warn'}>
+            <i className="v-dot" aria-hidden="true" />
+            {configured ? '看板配置已保存' : '看板待配置'}
+          </b>
+        </div>
+        <div className="v-connect-cell">
+          <small>REMINDER</small>
+          <b className={enabled ? '' : 'is-warn'}>
+            <i className="v-dot" aria-hidden="true" />
+            {enabled ? '提醒已启用' : '提醒未启用'}
+          </b>
+        </div>
+      </div>
+
+      <p className="v-interview-intro">
+        对接「面试进度看板」，每天到点提醒当天 / 明天的已预约面试，并附带 AI 复习建议。
+        账号密码仅用于换取看板 API Key，<strong>密码不会保存到服务器</strong>。
       </p>
 
-      {/* 账号 */}
-      <label className="mt-4 block text-xs font-medium text-gray-600">
-        面试看板账号
-      </label>
-      <div className="mt-1 flex items-center gap-2 rounded-lg border px-3 py-2 focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-400">
-        <KeyRound size={14} className="shrink-0 text-gray-400" />
-        <input
-          className="flex-1 bg-transparent text-sm outline-none"
-          placeholder="username"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-        />
+      <div className="v-field-grid">
+        <div className="v-field-group">
+          <label className="v-field-label" htmlFor="prism-board-account">面试看板账号</label>
+          <div className="v-input-wrap">
+            <span className="v-input-lead" aria-hidden="true"><KeyRound size={14} /></span>
+            <input
+              id="prism-board-account"
+              className="v-input"
+              autoComplete="username"
+              maxLength={128}
+              placeholder="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className="v-field-group">
+          <label className="v-field-label" htmlFor="prism-board-password">
+            面试看板密码
+            <span className="v-field-hint is-inline">
+              {configured ? '（已配置，留空不修改）' : '（首次需填写）'}
+            </span>
+          </label>
+          <div className="v-input-wrap">
+            <input
+              id="prism-board-password"
+              type={showPwd ? 'text' : 'password'}
+              className="v-input v-input-password"
+              autoComplete="current-password"
+              maxLength={512}
+              placeholder="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPwd((v) => !v)}
+              className="v-input-toggle"
+              title={showPwd ? '隐藏密码' : '显示密码'}
+              aria-label={showPwd ? '隐藏密码' : '显示密码'}
+            >
+              {showPwd ? <EyeOff size={14} /> : <Eye size={14} />}
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* 密码 */}
-      <label className="mt-3 block text-xs font-medium text-gray-600">
-        面试看板密码
-        <span className="ml-1 font-normal text-gray-400">
-          {configured ? '（已配置，留空则不修改）' : '（首次需填写）'}
-        </span>
-      </label>
-      <div className="mt-1 flex items-center gap-2 rounded-lg border px-3 py-2 focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-400">
-        <input
-          type={showPwd ? 'text' : 'password'}
-          className="flex-1 bg-transparent text-sm outline-none"
-          placeholder="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        <button
-          type="button"
-          onClick={() => setShowPwd((v) => !v)}
-          className="shrink-0 text-gray-400 hover:text-gray-600"
-          title={showPwd ? '隐藏' : '显示'}
-        >
-          {showPwd ? <EyeOff size={14} /> : <Eye size={14} />}
-        </button>
+      <div className="v-field-group v-time-field">
+        <label className="v-field-label" htmlFor="prism-reminder-hour">提醒时间（精确到小时）</label>
+        <div className="v-select-wrap">
+          <span className="v-input-lead" aria-hidden="true"><CalendarClock size={14} /></span>
+          <select
+            id="prism-reminder-hour"
+            className="v-select"
+            value={reminderHour}
+            onChange={(e) => setReminderHour(parseInt(e.target.value, 10))}
+          >
+            {hourOptions.map((h) => (
+              <option key={h} value={h}>
+                {String(h).padStart(2, '0')}:00
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
-      {/* 提醒时间 */}
-      <label className="mt-3 block text-xs font-medium text-gray-600">
-        提醒时间（精确到小时）
-      </label>
-      <div className="mt-1 flex items-center gap-2 rounded-lg border px-3 py-2">
-        <CalendarClock size={14} className="shrink-0 text-gray-400" />
-        <select
-          className="flex-1 bg-transparent text-sm outline-none"
-          value={reminderHour}
-          onChange={(e) => setReminderHour(parseInt(e.target.value, 10))}
-        >
-          {hourOptions.map((h) => (
-            <option key={h} value={h}>
-              {String(h).padStart(2, '0')}:00
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* 提醒类型开关 */}
-      <div className="mt-4 space-y-2">
+      <div className="v-toggle-list">
         <Toggle
           checked={remindDayBefore}
           onChange={setRemindDayBefore}
@@ -201,41 +222,33 @@ export default function InterviewSettings() {
         />
       </div>
 
-      {error && <p className="mt-3 text-xs text-red-500">{error}</p>}
-      {status && <p className="mt-3 text-xs text-green-600">{status}</p>}
+      {error && <p className="v-error-text" style={{ marginTop: 11 }} role="alert">{error}</p>}
+      {status && <p className="v-success-text" style={{ marginTop: 11 }}>{status}</p>}
 
-      <button
-        type="button"
-        onClick={save}
-        disabled={saving}
-        className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-500 px-4 py-2 text-sm text-white hover:bg-blue-600 disabled:opacity-50"
-      >
-        {saving ? (
-          <Loader2 size={14} className="animate-spin" />
-        ) : status ? (
-          <Check size={14} />
-        ) : (
-          <Check size={14} />
-        )}
-        保存
-      </button>
-
-      {/* 测试连通性：认证成功后可用 */}
-      <button
-        type="button"
-        onClick={test}
-        disabled={!configured || testing}
-        className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-blue-200 px-4 py-2 text-sm text-blue-600 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
-        title={configured ? '发送一条测试消息到 QQ，验证整条链路' : '请先保存账号密码完成认证'}
-      >
-        {testing ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-        {configured ? '测试连通性' : '认证后可用'}
-      </button>
-      {testResult && (
-        <p
-          className={`mt-2 whitespace-pre-line text-xs ${testResult.ok ? 'text-green-600' : 'text-red-500'}`}
+      <div className="v-interview-actions">
+        <button
+          type="button"
+          onClick={save}
+          disabled={saving || loading}
+          className="v-btn v-btn-primary"
         >
-          {testResult.text}
+          {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+          保存
+        </button>
+        <button
+          type="button"
+          onClick={test}
+          disabled={!configured || testing}
+          className="v-btn v-btn-outline"
+          title={configured ? '发送一条测试消息到 QQ，验证整条链路' : '请先保存账号密码完成认证'}
+        >
+          {testing ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+          {configured ? '测试连通性' : '认证后可用'}
+        </button>
+      </div>
+      {testResult && (
+        <p className={`v-interview-result ${testResult.ok ? 'is-ok' : 'is-bad'}`}>
+          {testResult.text.replace(/[✅❌]/g, '').trim()}
         </p>
       )}
     </div>
@@ -254,17 +267,17 @@ function Toggle({
   desc?: string;
 }) {
   return (
-    <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-100 px-3 py-2 hover:bg-gray-50">
+    <label className="v-toggle-row">
+      <span className="v-toggle-copy">
+        <b>{label}</b>
+        {desc && <small>{desc}</small>}
+      </span>
       <input
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="h-4 w-4 shrink-0 accent-blue-600"
+        className="v-switch"
       />
-      <span className="min-w-0">
-        <span className="block text-xs font-medium text-foreground">{label}</span>
-        {desc && <span className="block text-[11px] text-muted-foreground">{desc}</span>}
-      </span>
     </label>
   );
 }

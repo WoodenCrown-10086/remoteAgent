@@ -29,11 +29,21 @@ export default async function AdminEditAgentPage({
   ]);
 
   return (
-    <div>
-      <h1 className="mb-1 text-lg font-semibold">编辑 Agent</h1>
-      <p className="mb-3 font-mono text-xs text-zinc-400">
-        {agent.slug} · v{agent.version} · {agent.id}
-      </p>
+    <div className="v-admin-page">
+      <header className="v-admin-head">
+        <div className="v-admin-head-copy">
+          <div className="v-eyebrow">REGISTRY / EDIT AGENT</div>
+          <h1>编辑 <em>Agent</em></h1>
+          <p className="v-admin-lede">
+            调整这个角色的职责、路由方式与能力边界。保存后，下一个任务会使用新的配置。
+          </p>
+        </div>
+        <div className="v-admin-head-side">
+          <span className="v-admin-meta" title={agent.id}>
+            {agent.slug} · v{agent.version} · {agent.id.slice(0, 8)}
+          </span>
+        </div>
+      </header>
       <AgentForm
         mode="edit"
         initial={{

@@ -43,15 +43,23 @@ function TreeNode({
   return (
     <div>
       <div
-        className={`flex items-center gap-1 px-2 py-0.5 cursor-pointer text-xs hover:bg-gray-100 rounded ${
-          isSelected ? 'bg-blue-100 text-blue-700' : 'text-gray-700'
-        }`}
+        role="button"
+        tabIndex={0}
+        title={node.name}
+        className={`v-file-tree-row ${node.isDir ? 'is-dir' : ''} ${isSelected ? 'is-selected' : ''}`}
         style={{ paddingLeft: 8 + padLeft }}
         onClick={() => {
           if (node.isDir) {
             onToggle(node.path);
           } else {
             onSelect(node.path);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (node.isDir) onToggle(node.path);
+            else onSelect(node.path);
           }
         }}
       >
@@ -65,18 +73,15 @@ function TreeNode({
               )}
             </span>
             {expanded ? (
-              <FolderOpen size={14} className="text-yellow-500 shrink-0" />
+              <FolderOpen size={13} className="v-folder-ico shrink-0" />
             ) : (
-              <Folder size={14} className="text-yellow-600 shrink-0" />
+              <Folder size={13} className="v-folder-ico shrink-0" />
             )}
           </>
         ) : (
-          <>
-            <span className="w-3 shrink-0" />
-            <File size={14} className="text-gray-400 shrink-0" />
-          </>
+          <File size={13} className="shrink-0" />
         )}
-        <span className="truncate">{node.name}</span>
+        <span className="v-file-tree-name">{node.name}</span>
       </div>
       {node.isDir && expanded && node.children && (
         <div>
@@ -246,16 +251,10 @@ export default function SandboxPanel({
   // ── 沙箱已过期（被 e2b 回收） ──
   if (sandboxExpired) {
     return (
-      <div className="flex items-center justify-center h-full text-gray-400 text-sm">
-        <div className="text-center px-6">
-          <X size={32} className="mx-auto mb-2 opacity-30" />
-          <p className="text-gray-500 font-medium mb-1">沙箱已过期</p>
-          <p className="text-xs text-gray-400">
-            该沙箱因长时间未使用已被回收。
-            <br />
-            请重新发送任务以创建新沙箱。
-          </p>
-        </div>
+      <div className="v-ins-empty">
+        <span className="v-empty-icon" aria-hidden="true"><X size={18} /></span>
+        <b>沙箱已过期</b>
+        <p>该沙箱因长时间未使用已被回收。<br />请重新发送任务以创建新沙箱。</p>
       </div>
     );
   }
@@ -263,18 +262,16 @@ export default function SandboxPanel({
   // ── 无沙箱状态 ──
   if (!sandboxId) {
     return (
-      <div className="flex items-center justify-center h-full text-gray-400 text-sm">
-        <div className="text-center">
-          <Terminal size={32} className="mx-auto mb-2 opacity-30" />
-          <p>等待 Agent 启动沙箱...</p>
-        </div>
+      <div className="v-ins-empty">
+        <span className="v-empty-icon" aria-hidden="true"><Terminal size={18} /></span>
+        <b>等待 Agent 启动沙箱…</b>
+        <p>任务运行后，文件、端口预览与命令输出会出现在这里。</p>
       </div>
     );
   }
 
   return (
-    <div className="h-full flex flex-col bg-white">
-      {/* Tab 栏（shadcn Tabs） */}
+    <div className="v-sandbox">
       <Tabs
         value={activeTab}
         onValueChange={(v) =>
@@ -282,10 +279,7 @@ export default function SandboxPanel({
         }
         className="flex h-full flex-col gap-0"
       >
-        <TabsList
-          variant="line"
-          className="h-9 w-full justify-start rounded-none border-b bg-transparent px-1"
-        >
+        <TabsList variant="line" className="v-ins-tabs">
           <TabsTrigger value="files">
             <Folder size={14} /> 文件
           </TabsTrigger>
@@ -295,46 +289,49 @@ export default function SandboxPanel({
           <TabsTrigger value="terminal">
             <Terminal size={14} /> 终端
           </TabsTrigger>
+          <span className="v-tabs-note">3 / 3</span>
         </TabsList>
 
-        {/* ═══ 文件浏览器 ═══ */}
+        {/* 文件浏览器 */}
         <TabsContent value="files" className="min-h-0 flex-1">
-          <div className="h-full flex flex-col">
-            {/* 工具栏 */}
-            <div className="flex items-center gap-2 px-2 py-1.5 border-b bg-gray-50 shrink-0">
-              <span className="text-xs text-gray-500 font-mono">/home/user</span>
-              <button
-                onClick={() => {
-                  // 强制重新加载：通过切换 tab 再切回来
-                  setFileTree([]);
-                  setFileLoading(true);
-                  apiFetch(`/api/sandbox?action=files&sandboxId=${sandboxId}&dir=/home/user`)
-                    .then((r) => r.json())
-                    .then((d) => setFileTree(d.tree || []))
-                    .catch(console.error)
-                    .finally(() => setFileLoading(false));
-                }}
-                disabled={fileLoading}
-                className="ml-auto p-1 hover:bg-gray-200 rounded"
-                title="刷新"
-              >
-                <RefreshCw
-                  size={12}
-                  className={fileLoading ? 'animate-spin text-blue-500' : 'text-gray-500'}
-                />
-              </button>
+          <div className="flex h-full min-h-0 flex-col">
+            <div className="v-sandbox-toolbar">
+              <span className="v-path" title="/home/user">/home/user</span>
+              <div className="v-toolbar-right">
+                <button
+                  type="button"
+                  onClick={() => {
+                    // 强制重新加载：通过切换 tab 再切回来
+                    setFileTree([]);
+                    setFileLoading(true);
+                    apiFetch(`/api/sandbox?action=files&sandboxId=${sandboxId}&dir=/home/user`)
+                      .then((r) => r.json())
+                      .then((d) => setFileTree(d.tree || []))
+                      .catch(console.error)
+                      .finally(() => setFileLoading(false));
+                  }}
+                  disabled={fileLoading}
+                  className="v-refresh-btn"
+                  title="刷新文件树"
+                  aria-label="刷新文件树"
+                >
+                  <RefreshCw
+                    size={12}
+                    className={fileLoading ? 'animate-spin' : ''}
+                  />
+                </button>
+              </div>
             </div>
 
-            {/* 主体：文件树 + 内容预览 */}
-            <div className="flex-1 flex overflow-hidden">
+            <div className="v-file-browser">
               {/* 文件树 */}
-              <div className="w-1/2 border-r overflow-auto">
+              <div className="v-file-tree" tabIndex={0} aria-label="沙箱文件树">
                 {fileLoading ? (
-                  <div className="flex items-center justify-center h-full">
-                    <Loader2 size={16} className="animate-spin text-gray-400" />
+                  <div className="v-code-empty" style={{ minHeight: 180 }}>
+                    <Loader2 size={16} className="animate-spin" />
                   </div>
                 ) : fileTree.length === 0 ? (
-                  <p className="text-gray-400 text-xs p-4">沙箱中暂无文件</p>
+                  <div className="v-code-empty">沙箱中暂无文件</div>
                 ) : (
                   fileTree.map((node) => (
                     <TreeNode
@@ -351,40 +348,37 @@ export default function SandboxPanel({
               </div>
 
               {/* 文件内容预览 */}
-              <div className="w-1/2 flex flex-col overflow-hidden">
-                <div className="flex items-center gap-1 px-2 py-1 border-b bg-gray-50 shrink-0">
-                  {selectedPath ? (
-                    <>
-                      <span className="text-xs text-gray-600 font-mono truncate flex-1">
-                        {selectedPath}
-                      </span>
-                      <button
-                        onClick={() => {
-                          setSelectedPath(null);
-                          setFileContent(null);
-                        }}
-                        className="p-0.5 hover:bg-gray-200 rounded"
-                      >
-                        <X size={12} className="text-gray-400" />
-                      </button>
-                    </>
-                  ) : (
-                    <span className="text-xs text-gray-400">点击左侧文件查看</span>
+              <div className="v-file-preview">
+                <div className="v-code-head">
+                  <File size={12} aria-hidden="true" />
+                  <span className="v-path" title={selectedPath || undefined}>
+                    {selectedPath || '选择文件'}
+                  </span>
+                  {selectedPath && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedPath(null);
+                        setFileContent(null);
+                      }}
+                      title="关闭文件预览"
+                      aria-label="关闭文件预览"
+                    >
+                      <X size={12} />
+                    </button>
                   )}
                 </div>
-                <div className="flex-1 overflow-auto p-2">
+                <div className="v-code-content" tabIndex={0}>
                   {fileContentLoading ? (
-                    <div className="flex items-center justify-center h-full">
-                      <Loader2 size={16} className="animate-spin text-gray-400" />
+                    <div className="v-code-empty" style={{ minHeight: 180 }}>
+                      <Loader2 size={16} className="animate-spin" />
                     </div>
                   ) : fileContent !== null ? (
-                    <pre className="text-xs font-mono text-gray-800 whitespace-pre-wrap break-all leading-relaxed">
+                    <pre style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', font: 'inherit' }}>
                       {fileContent}
                     </pre>
                   ) : (
-                    <p className="text-gray-300 text-xs text-center mt-8">
-                      选择文件以预览内容
-                    </p>
+                    <div className="v-code-empty">点击左侧文件查看内容</div>
                   )}
                 </div>
               </div>
@@ -392,26 +386,26 @@ export default function SandboxPanel({
           </div>
         </TabsContent>
 
-        {/* ═══ 端口预览 ═══ */}
+        {/* 端口预览 */}
         <TabsContent value="preview" className="min-h-0 flex-1">
-          <div className="h-full flex flex-col">
-            {/* 端口输入 */}
-            <div className="flex items-center gap-2 px-3 py-2 border-b bg-gray-50 shrink-0">
-              <span className="text-xs text-gray-500">端口</span>
+          <div className="flex h-full min-h-0 flex-col">
+            <div className="v-port-bar">
+              <label htmlFor="prism-sandbox-port">端口</label>
               <input
+                id="prism-sandbox-port"
                 type="number"
                 value={previewPort}
                 onChange={(e) => setPreviewPort(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && loadHost()}
-                className="w-20 px-2 py-1 text-xs border rounded font-mono"
                 placeholder="3000"
                 min={1}
                 max={65535}
               />
               <button
+                type="button"
                 onClick={loadHost}
                 disabled={hostLoading}
-                className="px-2 py-1 text-xs bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50 flex items-center gap-1"
+                className="v-btn v-btn-primary v-btn-xs"
               >
                 {hostLoading ? (
                   <Loader2 size={12} className="animate-spin" />
@@ -421,12 +415,8 @@ export default function SandboxPanel({
                 连接
               </button>
               {portListening !== null && (
-                <span className={`text-xs flex items-center gap-1 ${
-                  portListening ? 'text-green-600' : 'text-orange-500'
-                }`}>
-                  <span className={`w-1.5 h-1.5 rounded-full ${
-                    portListening ? 'bg-green-500' : 'bg-orange-400'
-                  }`} />
+                <span className={`v-port-status ${portListening ? 'is-ok' : 'is-warn'}`}>
+                  <i aria-hidden="true" />
                   {portListening ? `端口 ${previewPort} 已监听` : `端口 ${previewPort} 未监听`}
                 </span>
               )}
@@ -435,7 +425,7 @@ export default function SandboxPanel({
                   href={previewUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="ml-auto flex items-center gap-1 text-xs text-blue-500 hover:text-blue-600"
+                  className="v-port-open"
                 >
                   <ExternalLink size={12} />
                   新窗口打开
@@ -443,27 +433,23 @@ export default function SandboxPanel({
               )}
             </div>
 
-            {/* 预览区 */}
-            <div className="flex-1 relative">
+            <div className="v-preview-body">
               {hostError && (
-                <div className="absolute inset-0 flex items-center justify-center bg-gray-50 z-10">
-                  <div className="text-center max-w-xs">
-                    <p className="text-red-500 text-sm mb-1">连接失败</p>
-                    <p className="text-gray-500 text-xs">{hostError}</p>
+                <div className="v-preview-overlay">
+                  <div className="v-preview-copy">
+                    <span className="v-preview-icon" aria-hidden="true"><Globe size={19} /></span>
+                    <b className="is-error">连接失败</b>
+                    <p>{hostError}</p>
                   </div>
                 </div>
               )}
               {portListening === false && !hostError && (
-                <div className="absolute inset-0 flex items-center justify-center bg-gray-50 z-10">
-                  <div className="text-center max-w-xs">
-                    <p className="text-orange-500 text-sm mb-1">端口 {previewPort} 没有服务在监听</p>
-                    <p className="text-gray-400 text-xs">
-                      请确认 Agent 已在该端口启动了服务。{'\n'}
-                      可在终端 Tab 查看 Agent 的命令输出。
-                    </p>
-                    {portProcess && (
-                      <p className="text-gray-500 text-xs mt-2 font-mono">{portProcess}</p>
-                    )}
+                <div className="v-preview-overlay">
+                  <div className="v-preview-copy">
+                    <span className="v-preview-icon" aria-hidden="true"><Globe size={19} /></span>
+                    <b className="is-warn">端口 {previewPort} 没有服务在监听</b>
+                    <p>请确认 Agent 已在该端口启动了服务。可在终端 Tab 查看 Agent 的命令输出。</p>
+                    {portProcess && <p className="v-preview-proc">{portProcess}</p>}
                   </div>
                 </div>
               )}
@@ -476,13 +462,11 @@ export default function SandboxPanel({
                   title="沙箱预览"
                 />
               ) : !hostError ? (
-                <div className="flex items-center justify-center h-full">
-                  <div className="text-center text-gray-400">
-                    <Globe size={40} className="mx-auto mb-2 opacity-20" />
-                    <p className="text-sm">输入端口号并点击&ldquo;连接&rdquo;</p>
-                    <p className="text-xs mt-1 text-gray-300">
-                      沙箱内运行的服务可通过 e2b 公网 URL 访问
-                    </p>
+                <div className="v-preview-overlay is-idle">
+                  <div className="v-preview-copy">
+                    <span className="v-preview-icon" aria-hidden="true"><Globe size={19} /></span>
+                    <b>输入端口号并点击“连接”</b>
+                    <p>沙箱内运行的服务可通过 e2b 公网 URL 访问。</p>
                   </div>
                 </div>
               ) : null}
@@ -490,42 +474,27 @@ export default function SandboxPanel({
           </div>
         </TabsContent>
 
-        {/* ═══ 终端输出 ═══ */}
+        {/* 终端输出 */}
         <TabsContent value="terminal" className="min-h-0 flex-1">
-          <div className="h-full flex flex-col bg-gray-900">
-            <div className="flex items-center gap-2 px-3 py-1.5 border-b border-gray-700 shrink-0">
-              <Terminal size={12} className="text-green-400" />
-              <span className="text-xs text-gray-400 font-mono">命令执行输出</span>
-              <span className="text-xs text-gray-600 ml-auto">
-                {terminalLines.length} 条
-              </span>
-              <button
-                onClick={() => {}}
-                className="p-0.5 hover:bg-gray-700 rounded"
-                title="终端由父组件管理"
-              >
-                <X size={12} className="text-gray-500" />
-              </button>
+          <div className="v-terminal-embed">
+            <div className="v-terminal-embed-head">
+              <i />
+              <i />
+              <i />
+              <span>命令执行输出</span>
+              <strong>{terminalLines.length} 条</strong>
             </div>
-            <div className="flex-1 overflow-auto p-2 font-mono text-xs leading-relaxed">
+            <div className="v-terminal-embed-body" tabIndex={0} aria-label="命令执行输出">
               {terminalLines.length === 0 ? (
-                <p className="text-gray-600 text-center mt-8">
-                  Agent 执行命令的输出将显示在这里
-                </p>
+                <p className="v-term-empty">Agent 执行命令的输出将显示在这里</p>
               ) : (
                 terminalLines.map((entry, i) => (
                   <div
                     key={i}
-                    className={`py-0.5 ${
-                      entry.type === 'stderr'
-                        ? 'text-red-400'
-                        : entry.type === 'stdout'
-                          ? 'text-green-300'
-                          : 'text-gray-500'
-                    }`}
+                    className={`v-term-row is-${entry.type === 'stderr' ? 'stderr' : entry.type === 'stdout' ? 'stdout' : 'info'}`}
                   >
-                    <span className="text-gray-600 mr-2">{entry.time}</span>
-                    {entry.text}
+                    <span className="v-term-time">{entry.time}</span>
+                    <span className="v-term-text">{entry.text}</span>
                   </div>
                 ))
               )}
@@ -536,6 +505,3 @@ export default function SandboxPanel({
     </div>
   );
 }
-
-// 导出 addTerminalEntry 的类型，供外部通过 ref 调用
-export type { TerminalEntry };

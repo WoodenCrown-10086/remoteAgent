@@ -1,8 +1,7 @@
 'use client';
 
 import { memo } from 'react';
-import { Textarea } from '@/components/ui/textarea';
-import { Button } from '@/components/ui/button';
+import { ArrowUpRight, Loader2, Trash2 } from 'lucide-react';
 
 interface Props {
   value: string;
@@ -14,42 +13,79 @@ interface Props {
 }
 
 /**
- * 底部输入区（独立 memo 组件）。
- * 打字时只重渲染本组件，避免每次按键触发整个 AgentApp 巨型组件树重渲染。
+ * 底部输入台 · PRISM VEIL 暮色折光
+ * props / 键盘与发送、销毁、中止行为保持不变；仅替换视觉与可访问标签。
  */
 function ChatInput({ value, loading, summary, onChange, onSend, onStop }: Props) {
   return (
-    <div className="shrink-0 border-t bg-white p-3">
-      <Textarea
-        rows={3}
-        placeholder="输入任务描述，Enter 发送，Shift+Enter 换行"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            if (!loading) onSend(false);
-          }
-        }}
-        className="resize-none"
-      />
-      <div className="mt-2 flex items-center gap-2">
-        <Button onClick={() => onSend(false)} disabled={loading || !value.trim()}>
-          {loading ? '执行中...' : '发送'}
-        </Button>
-        <Button
-          variant="secondary"
-          onClick={() => onSend(true)}
-          disabled={loading || !value.trim()}
-        >
-          发送后销毁
-        </Button>
-        {loading && (
-          <Button variant="destructive" onClick={onStop}>
-            中止
-          </Button>
-        )}
-        <span className="ml-auto text-xs text-muted-foreground">{summary}</span>
+    <div className="v-composer-wrap">
+      <div className="v-composer">
+        <div className="v-composer-top">
+          <textarea
+            rows={2}
+            maxLength={24000}
+            placeholder="描述你的任务，目标越具体，Agent 走得越稳…"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                if (!loading) onSend(false);
+              }
+            }}
+            className="v-composer-input"
+            aria-label="任务描述"
+          />
+        </div>
+        <div className="v-composer-bottom">
+          <div className="v-composer-tools">
+            <span className="v-composer-hint" aria-hidden="true">
+              <kbd>Enter</kbd> 发送 · <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行
+            </span>
+            <span className="v-composer-summary" title={summary}>{summary}</span>
+          </div>
+          <div className="v-composer-actions">
+            <button
+              type="button"
+              className="v-btn v-btn-quiet v-btn-sm"
+              onClick={() => onSend(true)}
+              disabled={loading || !value.trim()}
+              title="发送任务，结束后销毁本次沙箱"
+            >
+              <Trash2 size={12} />
+              发送后销毁
+            </button>
+            <button
+              type="button"
+              className="v-btn v-btn-primary v-btn-sm v-send-btn"
+              onClick={() => onSend(false)}
+              disabled={loading || !value.trim()}
+            >
+              {loading ? (
+                <>
+                  <Loader2 size={13} className="animate-spin" />
+                  执行中…
+                </>
+              ) : (
+                <>
+                  发送
+                  <ArrowUpRight size={14} />
+                </>
+              )}
+            </button>
+            {loading && (
+              <button
+                type="button"
+                className="v-stop-btn"
+                onClick={onStop}
+                title="中止当前任务；已完成的内容会保留"
+              >
+                <span className="v-stop-glyph" aria-hidden="true" />
+                中止
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

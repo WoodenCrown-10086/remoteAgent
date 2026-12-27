@@ -1,12 +1,8 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Plus, Trash2, Loader2, BookOpen, User } from 'lucide-react';import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
+import { Plus, Trash2, Loader2, BookOpen, User, RefreshCw } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 interface SkillItem {
@@ -16,9 +12,8 @@ interface SkillItem {
 }
 
 /**
- * Skills 管理面板
- * - 系统 Skill：Agent 内置开发规范（src/agent/system-skills/，只读）
- * - 用户 Skill：.agent/skills/ 下的自定义 skill（可添加/删除）
+ * Skills 技能书架 · PRISM VEIL
+ * 数据加载、添加、删除、Tab 状态沿用原有逻辑；只替换呈现与整理布局。
  */
 export default function SkillsPanel() {
   const [user, setUser] = useState<SkillItem[]>([]);
@@ -96,74 +91,61 @@ export default function SkillsPanel() {
   };
 
   const SkillRow = ({ item }: { item: SkillItem }) => {
+    const isUser = item.source === 'user';
     const deletable = item.source !== 'system'; // 系统来源不可删
     return (
-      <div className="group flex items-start gap-2 rounded-lg border border-gray-100 px-2.5 py-2 hover:bg-gray-50">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="font-mono text-xs font-medium text-foreground">
-              {item.name}
+      <div className="v-skill-row">
+        <span className={`v-skill-glyph${isUser ? ' is-user' : ''}`} aria-hidden="true">
+          {isUser ? <User size={13} /> : <BookOpen size={13} />}
+        </span>
+        <div className="v-skill-copy">
+          <div className="v-skill-title-line">
+            <span className="v-skill-name" title={item.name}>{item.name}</span>
+            <span className={`v-skill-source${isUser ? ' is-user' : ''}`}>
+              {item.source === 'system' ? '系统' : '用户'}
             </span>
-            {item.source === 'system' ? (
-              <Badge variant="secondary" className="text-[9px]">
-                系统
-              </Badge>
-            ) : (
-              <Badge variant="outline" className="text-[9px]">
-                用户
-              </Badge>
-            )}
           </div>
           {item.description && (
-            <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground line-clamp-2">
-              {item.description}
-            </p>
+            <p className="v-skill-desc is-clamped" title={item.description}>{item.description}</p>
           )}
         </div>
         {deletable && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="shrink-0 opacity-0 group-hover:opacity-100 text-red-500 hover:text-red-600"
+          <button
+            type="button"
+            className="v-icon-btn v-icon-btn-sm v-skill-del"
             onClick={() => handleDelete(item.name)}
-            title="删除"
+            title={`删除 ${item.name}`}
+            aria-label={`删除 ${item.name}`}
           >
             <Trash2 size={13} />
-          </Button>
+          </button>
         )}
       </div>
     );
   };
 
+  const systemSkills = user.filter((s) => s.source === 'system');
+  const userSkills = user.filter((s) => s.source === 'user');
+
   return (
-    <div className="flex h-full flex-col">
-      <Tabs defaultValue="system" className="flex h-full flex-col gap-0">
-        <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
-          <BookOpen size={14} className="text-blue-500" />
-          <span className="text-sm font-medium text-foreground">Skills</span>
-          <span className="text-xs text-muted-foreground">
-            系统{' '}
-            {user.filter((s) => s.source === 'system').length} / 用户{' '}
-            {user.filter((s) => s.source === 'user').length}
+    <div className="v-skills">
+      <Tabs defaultValue="user" className="v-skills-tabs flex h-full flex-col gap-0">
+        <div className="v-skills-toolbar">
+          <span className="v-skills-counts">
+            系统 <b>{systemSkills.length}</b> · 用户 <b>{userSkills.length}</b>
           </span>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="ml-auto"
+          <button
+            type="button"
+            className="v-icon-btn v-icon-btn-sm"
             onClick={load}
-            title="刷新"
+            title="刷新 Skills"
+            aria-label="刷新 Skills"
           >
-            <Loader2
-              size={13}
-              className={loading ? 'animate-spin text-blue-500' : 'text-gray-400'}
-            />
-          </Button>
+            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+          </button>
         </div>
 
-        <TabsList
-          variant="line"
-          className="h-9 w-full justify-start rounded-none border-b bg-transparent px-1"
-        >
+        <TabsList variant="line" className="v-ins-tabs">
           <TabsTrigger value="system">
             <BookOpen size={13} /> 系统 Skill
           </TabsTrigger>
@@ -175,20 +157,17 @@ export default function SkillsPanel() {
         {/* 系统 Skill（Agent 内置，只读） */}
         <TabsContent value="system" className="min-h-0 flex-1">
           <ScrollArea className="h-full">
-            <div className="space-y-1.5 p-3">
-              <p className="text-[11px] text-muted-foreground">
-                Agent 内置开发规范（src/agent/system-skills/），只读。任务匹配
-                适用场景时 Agent 会自动 read_skill 加载，也可
-                <code className="mx-1 rounded bg-gray-100 px-1 font-mono">@skill-name</code>
-                强制指定。
+            <div className="v-skills-tabinner">
+              <p className="v-note">
+                Agent 内置开发规范（<code>src/agent/system-skills/</code>），只读。任务匹配适用场景时
+                Agent 会自动 <code>read_skill</code> 加载，也可用 <code>@skill-name</code> 强制指定。
               </p>
-              {user.filter((s) => s.source === 'system').length === 0 &&
-              !loading ? (
-                <p className="py-4 text-center text-xs text-gray-400">暂无系统 skill</p>
+              {systemSkills.length === 0 && !loading ? (
+                <p className="v-skill-empty">暂无系统 skill</p>
               ) : (
-                user
-                  .filter((s) => s.source === 'system')
-                  .map((s) => <SkillRow key={s.name} item={s} />)
+                <div className="v-skill-list">
+                  {systemSkills.map((s, i) => <SkillRow key={`${s.name}-${i}`} item={s} />)}
+                </div>
               )}
             </div>
           </ScrollArea>
@@ -197,63 +176,72 @@ export default function SkillsPanel() {
         {/* 用户 Skill（可增删） */}
         <TabsContent value="user" className="min-h-0 flex-1">
           <ScrollArea className="h-full">
-            <div className="space-y-1.5 p-3">
-              <p className="text-[11px] text-muted-foreground">
-                你自己的 skill，存放在
-                <code className="mx-1 rounded bg-gray-100 px-1 font-mono">.agent/skills/</code>
-                。Agent 可通过 read_skill 加载。
+            <div className="v-skills-tabinner">
+              <p className="v-note">
+                你自己的 skill，存放在 <code>.agent/skills/</code>。Agent 可通过 <code>read_skill</code> 按需加载。
               </p>
-              {user.filter((s) => s.source === 'user').length === 0 && !loading ? (
-                <p className="py-4 text-center text-xs text-gray-400">
-                  暂无用户 skill，在下方添加一个
-                </p>
+              {userSkills.length === 0 && !loading ? (
+                <p className="v-skill-empty">暂无用户 skill，在下方添加一个。</p>
               ) : (
-                user
-                  .filter((s) => s.source === 'user')
-                  .map((s) => <SkillRow key={s.name} item={s} />)
+                <div className="v-skill-list">
+                  {userSkills.map((s, i) => <SkillRow key={`${s.name}-${i}`} item={s} />)}
+                </div>
               )}
 
-              <Separator className="my-3" />
-
-              {/* 添加表单 */}
-              <div className="rounded-lg border border-gray-200 p-3">
-                <p className="mb-2 text-xs font-medium text-foreground">
-                  添加新 Skill
-                </p>
-                <div className="space-y-2">
-                  <Input
-                    placeholder="名称（如 my-workflow）"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="h-8 text-xs"
-                  />
-                  <Input
-                    placeholder="一句话描述（可选）"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    className="h-8 text-xs"
-                  />
-                  <Textarea
+              <div className="v-skill-add">
+                <b>添加新 Skill</b>
+                <div className="v-field-group">
+                  <label className="v-field-label" htmlFor="prism-skill-name">名称</label>
+                  <div className="v-input-wrap">
+                    <input
+                      id="prism-skill-name"
+                      className="v-input v-input-ui"
+                      maxLength={49}
+                      placeholder="名称（如 my-workflow）"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="v-field-group">
+                  <label className="v-field-label" htmlFor="prism-skill-desc">一句话描述</label>
+                  <div className="v-input-wrap">
+                    <input
+                      id="prism-skill-desc"
+                      className="v-input v-input-ui"
+                      maxLength={200}
+                      placeholder="一句话描述（可选）"
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="v-field-group">
+                  <label className="v-field-label" htmlFor="prism-skill-content">Skill 内容</label>
+                  <textarea
+                    id="prism-skill-content"
+                    maxLength={30000}
                     placeholder="Skill 内容（markdown，含使用说明）"
                     value={content}
                     onChange={(e) => setContent(e.target.value)}
-                    className="min-h-[90px] text-xs"
+                    className="v-textarea is-mono"
+                    style={{ minHeight: 96 }}
                   />
-                  {error && <p className="text-xs text-red-500">{error}</p>}
-                  <Button
-                    size="sm"
-                    className="w-full"
-                    onClick={handleAdd}
-                    disabled={submitting}
-                  >
-                    {submitting ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : (
-                      <Plus size={13} />
-                    )}
-                    保存到 .agent/skills/
-                  </Button>
                 </div>
+                {error && <p className="v-error-text" style={{ marginTop: 9 }} role="alert">{error}</p>}
+                <button
+                  type="button"
+                  className="v-btn v-btn-primary v-btn-block"
+                  onClick={handleAdd}
+                  disabled={submitting}
+                >
+                  {submitting ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <Plus size={13} />
+                  )}
+                  保存到 .agent/skills/
+                </button>
               </div>
             </div>
           </ScrollArea>
