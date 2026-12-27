@@ -1,5 +1,6 @@
 import { runAgentLoop, type AgentLifecycleHooks } from './agent-loop';
 import type { AgentRunInput, StreamContext, SSEEvent } from './types';
+import type { LlmCallContext } from './llm-gate';
 // ── Agent 运行器 ──
 //
 // 核心函数：接收配置 + 输入 → 返回 SSE ReadableStream
@@ -24,6 +25,8 @@ export interface RunAgentParams {
   hooks?: AgentLifecycleHooks;
   /** 任务结束回调（done/error 后调用，用于沙箱清理等；后台任务模式不依赖 SSE 连接） */
   onTaskDone?: (status: 'done' | 'error') => Promise<void>;
+  /** LlmGate 调用上下文（默认 sessionId=input.sessionId, label=agentRole, main→high 其他→normal） */
+  llmContext?: LlmCallContext;
 }
 
 /**
@@ -49,6 +52,7 @@ export function runAgent(params: RunAgentParams): ReadableStream {
     modelId,
     hooks,
     onTaskDone,
+    llmContext,
   } = params;
   const { sandbox, sessionId, startSequence, sandboxCreated, meta } = input;
 
@@ -114,6 +118,11 @@ export function runAgent(params: RunAgentParams): ReadableStream {
         agentId,
         agentRole,
         modelId,
+        llmContext: llmContext ?? {
+          sessionId,
+          label: agentRole || agentId,
+          priority: agentRole === 'main' ? 'high' : 'normal',
+        },
       });
 
       try {

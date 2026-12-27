@@ -226,7 +226,64 @@ export async function initDb() {
       candidates TEXT,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS qq_messages (
+      id TEXT PRIMARY KEY,
+      event_type TEXT NOT NULL DEFAULT 'C2C_MESSAGE_CREATE',
+      openid TEXT,
+      username TEXT,
+      message_type INTEGER NOT NULL DEFAULT 0,
+      text TEXT,
+      parts TEXT NOT NULL DEFAULT '[]',
+      raw TEXT,
+      msg_idx TEXT,
+      ref_msg_idx TEXT,
+      status TEXT NOT NULL DEFAULT 'received',
+      session_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS qq_outbound_messages (
+      id TEXT PRIMARY KEY,
+      ref_idx TEXT,
+      qq_msg_id TEXT,
+      openid TEXT,
+      session_id TEXT,
+      agent_slug TEXT,
+      kind TEXT NOT NULL DEFAULT 'final',
+      content TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_qq_outbound_ref_idx ON qq_outbound_messages(ref_idx);
+
+    CREATE TABLE IF NOT EXISTS session_decisions (
+      id TEXT PRIMARY KEY,
+      openid TEXT,
+      message_id TEXT,
+      action TEXT NOT NULL,
+      method TEXT NOT NULL,
+      confidence TEXT,
+      reason TEXT,
+      from_session_id TEXT,
+      session_id TEXT,
+      context_tokens INTEGER,
+      context_budget INTEGER,
+      context_ratio TEXT,
+      created_at TEXT NOT NULL
+    );
   `);
+  // 兼容旧库：qq_messages 的 msg_idx / ref_msg_idx 列
+  try {
+    sqlite.exec('ALTER TABLE qq_messages ADD COLUMN msg_idx TEXT;');
+  } catch {
+    /* 列已存在 */
+  }
+  try {
+    sqlite.exec('ALTER TABLE qq_messages ADD COLUMN ref_msg_idx TEXT;');
+  } catch {
+    /* 列已存在 */
+  }
   // 兼容旧库：补充 summary / summary_tokens 列（若不存在）
   try {
     sqlite.exec('ALTER TABLE sessions ADD COLUMN summary TEXT;');

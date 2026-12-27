@@ -30,4 +30,19 @@ export const taskManager = {
   get(sessionId: string): TaskStatus | null {
     return memStatus.get(sessionId) ?? null;
   },
+
+  /**
+   * 同步原子占位（check-and-set）：会话当前没有 running 任务 → 立即置 running 并返回 true；
+   * 已有任务在跑 → 返回 false。用于 /api/hello 的 session 互斥（防并发 run 互相写 context）。
+   */
+  tryClaim(sessionId: string): boolean {
+    if (memStatus.get(sessionId) === 'running') return false;
+    memStatus.set(sessionId, 'running');
+    return true;
+  },
+
+  /** 占位后、任务真正启动前失败 → 释放占位（内存状态置 aborted） */
+  releaseClaim(sessionId: string): void {
+    if (memStatus.get(sessionId) === 'running') memStatus.set(sessionId, 'aborted');
+  },
 };

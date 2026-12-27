@@ -26,6 +26,7 @@ import { createDispatchTool } from '@/agent/tools/dispatch';
 import { createPlanTool } from '@/agent/tools/plan';
 import { sendC2CMessage } from '@/lib/qq-bot';
 import { buildQqTaskMessage } from '@/lib/qq-notify';
+import { insertQqOutboundMessage } from '@/lib/qq-inbound-db';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,6 +45,10 @@ export async function POST(req: Request) {
   const qqBotAppId = req.headers.get('x-qq-bot-app-id') || undefined;
   const qqBotAppSecret = req.headers.get('x-qq-bot-app-secret') || undefined;
   const qqBotOpenid = req.headers.get('x-qq-bot-openid') || undefined;
+  // QQ 入站消息触发的任务：带 msg_id/msg_seq 就做「被动回复」（60 分钟内最多 4 次）
+  const qqMsgId = req.headers.get('x-qq-msg-id') || undefined;
+  const qqMsgSeqRaw = req.headers.get('x-qq-msg-seq');
+  const qqMsgSeq = qqMsgSeqRaw && Number.isFinite(Number(qqMsgSeqRaw)) ? Number(qqMsgSeqRaw) : undefined;
 
   // ── 接口生命周期日志（供系统日志面板调试）──
   console.log(`[api] POST /api/hello 调用`, {
@@ -84,6 +89,19 @@ export async function POST(req: Request) {
     boundSandboxId = sandboxId || undefined;
   }
 
+  // ── 1.2 Session 互斥（同步原子占位）──
+  // 同一 session 不允许并发跑两个任务：否则两边各自 buildContext 读同一份历史、交错写 messages → 上下文串。
+  // taskManager.tryClaim 是同步 check-and-set；QQ 入站另有 busy 预检，这里兜底它的竞态。
+  if (!taskManager.tryClaim(currentSessionId)) {
+    console.warn(`[api] 会话 ${currentSessionId.slice(0, 8)} 已有任务在运行，拒绝并发请求 (409)`);
+    return Response.json(
+      { error: '该会话有任务正在运行，请稍候再试', code: 'SESSION_BUSY' },
+      { status: 409 },
+    );
+  }
+  let sessionClaimed = true;
+
+  try {
   // ── 1.5 Agent 路由（内核服务）：显式 → 规则 → embedding → LLM 分类 → fallback ──
   // 选的是「入口 Agent」（agent_defs 表里的一条注册记录），不是旧的角色池。
   const routeDecision = await routeRequest({
@@ -433,9 +451,43 @@ export async function POST(req: Request) {
             qqBotAppId && qqBotAppSecret
               ? { appId: qqBotAppId, appSecret: qqBotAppSecret }
               : undefined;
-          sendC2CMessage(qqOpenid, content, qqCreds).catch((e) =>
-            console.error('[qq-bot] 发送通知失败:', e.message),
-          );
+          // 记录 outbound 的 ref_idx → session 映射（QQ「引用消息」靠它定位会话）
+          const recordOutbound = (resp: any) => {
+            const refIdx = resp?.ext_info?.ref_idx;
+            if (!refIdx) {
+              console.warn('[qq-bot] 发送成功但响应无 ext_info.ref_idx → 无法建立引用映射');
+              return;
+            }
+            console.log(`[qq-bot] outbound ref_idx 已记录 → session ${currentSessionId.slice(0, 8)}`);
+            insertQqOutboundMessage({
+              refIdx,
+              qqMsgId: resp?.id ?? null,
+              openid: qqOpenid,
+              sessionId: currentSessionId,
+              agentSlug: routedAgent?.slug ?? null,
+              kind: 'final',
+              content,
+            }).catch((e) => console.error('[qq-bot] 记录 outbound ref_idx 失败:', e?.message || e));
+          };
+          // QQ 入站消息触发的任务：优先用被动回复（msg_id + msg_seq）；
+          // 被动回复可能过期（60min）或次数超限 → 失败回退主动消息
+          if (qqMsgId) {
+            sendC2CMessage(qqOpenid, content, qqCreds, {
+              msgId: qqMsgId,
+              msgSeq: qqMsgSeq ?? 1,
+            })
+              .then(recordOutbound)
+              .catch((e) => {
+                console.error('[qq-bot] 被动回复失败，回退主动消息:', e.message);
+                sendC2CMessage(qqOpenid, content, qqCreds)
+                  .then(recordOutbound)
+                  .catch((e2) => console.error('[qq-bot] 发送通知失败:', e2.message));
+              });
+          } else {
+            sendC2CMessage(qqOpenid, content, qqCreds)
+              .then(recordOutbound)
+              .catch((e) => console.error('[qq-bot] 发送通知失败:', e.message));
+          }
         }
       },
       // 子 Agent 事件实时推送：把 runner 的 push 函数交给 orchestrator 使用
@@ -473,6 +525,9 @@ export async function POST(req: Request) {
     },
   });
 
+  // 任务已经交给 runAgent（后台 Promise），之后由 onFinish 负责 taskManager.finish
+  sessionClaimed = false;
+
   // SSE 响应（后台任务模式下，此流断开不影响任务继续）
   return new Response(sseStream, {
     headers: {
@@ -482,4 +537,15 @@ export async function POST(req: Request) {
       'X-Accel-Buffering': 'no',
     },
   });
+  } catch (err) {
+    // 占位后、任务真正启动前抛错 → 释放占位，避免会话一直卡在 running
+    if (sessionClaimed) {
+      try {
+        taskManager.releaseClaim(currentSessionId);
+      } catch {
+        /* ignore */
+      }
+    }
+    throw err;
+  }
 }

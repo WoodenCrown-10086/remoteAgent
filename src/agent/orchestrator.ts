@@ -447,6 +447,8 @@ export class Orchestrator {
           role: node.role,
           explicit: role.model,
         }),
+        // LlmGate：子 Agent 共享主 session 的公平配额（同 session 上限），优先级 normal
+        llmContext: { sessionId: this.opts.sessionId, label: node.role, priority: 'normal' },
         // 子 Agent 生命周期 hooks：onComplete 记录验收结果供门禁判定
         hooks: {
           onComplete: async ({ summary }) => {

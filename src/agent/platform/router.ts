@@ -2,6 +2,7 @@ import { generateText } from 'ai';
 import { createDeepseek } from '@/lib/deepseek';
 import { createEmbeddingProvider } from '@/agent/memory/embedding';
 import { listAgentDefs, insertRoutingDecision } from './repo';
+import { runWithLlmContext } from '@/agent/llm-gate';
 import type { AgentDef, RouteDecision } from './types';
 
 /**
@@ -71,15 +72,21 @@ async function llmClassify(
   prompt: string,
   agents: AgentDef[],
   apiKey?: string,
+  sessionId?: string,
 ): Promise<RouteDecision | null> {
   try {
-    const res = await generateText({
-      model: createDeepseek(apiKey)(ROUTER_MODEL),
-      system:
-        '你是请求路由器。你只根据用户问题和 Agent 列表做分类，选最合适的入口 Agent；只输出 JSON。',
-      prompt: buildClassifierPrompt(prompt, agents),
-      temperature: 0,
-    });
+    const res = await runWithLlmContext(
+      { sessionId, label: 'router', priority: 'high' },
+      () =>
+        generateText({
+          model: createDeepseek(apiKey)(ROUTER_MODEL),
+          system:
+            '你是请求路由器。你只根据用户问题和 Agent 列表做分类，选最合适的入口 Agent；只输出 JSON。',
+          prompt: buildClassifierPrompt(prompt, agents),
+          temperature: 0,
+          maxRetries: 0,
+        }),
+    );
     const text = res.text || '';
     const m = text.match(/\{[\s\S]*\}/);
     if (!m) return null;
@@ -204,7 +211,7 @@ export async function routeRequest(input: RouteRequestInput): Promise<RouteDecis
 
   // 4) LLM 分类（对全部 AgentCard 做结构化选择）
   if (!decision) {
-    decision = await llmClassify(prompt, agents, input.apiKey);
+    decision = await llmClassify(prompt, agents, input.apiKey, input.sessionId);
   }
 
   // 5) fallback：默认 coding-agent（或无则第一个）

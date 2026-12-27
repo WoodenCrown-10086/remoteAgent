@@ -4,6 +4,7 @@ import { createDeepseek } from '@/lib/deepseek';
 import { getSession, getSessionMessages, getSessionMessagesAfterSeq, updateSession } from '@/db/db';
 import { mergeSummary, MAX_SUMMARY_TOKENS } from './memory/summary-store';
 import type { Message as DbMessage } from '@/db/schema';
+import { runWithLlmContext } from '@/agent/llm-gate';
 
 // ── AI SDK 消息类型（本地定义）──
 
@@ -274,12 +275,15 @@ function serializeDbMessages(dbMessages: Array<{ role: string; type: string; con
 
 /** 适配 summary-store 的 LlmSummarizeFn */
 async function summarizeText(prompt: string, apiKey?: string): Promise<string> {
-  const { text } = await generateText({
-    model: createDeepseek(apiKey)('deepseek-v4-flash'),
-    system: SUMMARIZE_PROMPT,
-    messages: [{ role: 'user', content: prompt }],
-    temperature: 0.3,
-  });
+  const { text } = await runWithLlmContext({ label: 'summarize', priority: 'low' }, () =>
+    generateText({
+      model: createDeepseek(apiKey)('deepseek-v4-flash'),
+      system: SUMMARIZE_PROMPT,
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.3,
+      maxRetries: 0,
+    }),
+  );
   return text;
 }
 
@@ -291,28 +295,31 @@ async function summarizeMessages(
   apiKey?: string,
 ): Promise<string> {
   try {
-    const { text } = await generateText({
-      model: createDeepseek(apiKey)('deepseek-v4-flash'),
-      system: SUMMARIZE_PROMPT,
-      messages: [
-        {
-          role: 'user',
-          content:
-            '请压缩以下对话历史：\n\n' +
-            messages
-              .map((m) => {
-                const role = m.role;
-                const content =
-                  typeof m.content === 'string'
-                    ? m.content
-                    : JSON.stringify(m.content).slice(0, 500);
-                return `[${role}]: ${content}`;
-              })
-              .join('\n'),
-        },
-      ],
-      temperature: 0.3,
-    });
+    const { text } = await runWithLlmContext({ label: 'summarize', priority: 'low' }, () =>
+      generateText({
+        model: createDeepseek(apiKey)('deepseek-v4-flash'),
+        system: SUMMARIZE_PROMPT,
+        messages: [
+          {
+            role: 'user',
+            content:
+              '请压缩以下对话历史：\n\n' +
+              messages
+                .map((m) => {
+                  const role = m.role;
+                  const content =
+                    typeof m.content === 'string'
+                      ? m.content
+                      : JSON.stringify(m.content).slice(0, 500);
+                  return `[${role}]: ${content}`;
+                })
+                .join('\n'),
+          },
+        ],
+        temperature: 0.3,
+        maxRetries: 0,
+      }),
+    );
     return text;
   } catch (e) {
     console.error('[summarize] 压缩失败，使用空摘要', e);
@@ -442,4 +449,64 @@ export async function saveSummary(
     summaryTokens: tokens,
     summarySeq,
   });
+}
+
+// ── 上下文用量测量（供 Session Arbiter 判定「是否开新会话」）──
+
+export interface ContextUsage {
+  /** 当前会话已有上下文 + 本次 prompt 的 token 数估算 */
+  totalTokens: number;
+  /** 预算（= 触发自动压缩的阈值，15000） */
+  budget: number;
+  /** totalTokens / budget（>=1 表示下一次 buildContext 会触发压缩） */
+  ratio: number;
+  /** 参与计数的消息条数（断点之后） */
+  messageCount: number;
+  summaryTokens: number;
+}
+
+/** 上下文预算（token）：与 buildContext 的压缩阈值一致 */
+export function getContextBudgetTokens(): number {
+  return COMPRESS_THRESHOLD;
+}
+
+/**
+ * 只测量、不压缩：估算某 session 的上下文 token 占用。
+ * 计算口径与 buildContext 一致（断点后的消息 + 滚动摘要 + 可选的本条 prompt）。
+ */
+export async function getContextUsage(
+  sessionId: string,
+  pendingPrompt = '',
+): Promise<ContextUsage> {
+  const session = await getSession(sessionId);
+  const summary = session?.summary ?? null;
+  const summarySeq = session?.summarySeq ?? -1;
+
+  const dbMessages =
+    summarySeq >= 0
+      ? await getSessionMessagesAfterSeq(sessionId, summarySeq)
+      : (await getSessionMessages(sessionId)).messages;
+
+  const parsed = dbMessages.map((m) => ({
+    id: m.id,
+    role: m.role,
+    type: m.type,
+    content: m.content,
+    metadata: m.metadata ? (JSON.parse(m.metadata) as Record<string, unknown>) : null,
+  }));
+
+  const history = convertDbToCoreMessages(parsed);
+  const full: CoreMessage[] = pendingPrompt
+    ? [...history, { role: 'user', content: pendingPrompt } as CoreMessage]
+    : history;
+  const summaryTokens = summary ? encoder().encode(summary).length : 0;
+  const totalTokens = countTokens(full) + summaryTokens;
+
+  return {
+    totalTokens,
+    budget: COMPRESS_THRESHOLD,
+    ratio: totalTokens / COMPRESS_THRESHOLD,
+    messageCount: dbMessages.length,
+    summaryTokens,
+  };
 }

@@ -199,6 +199,72 @@ export const routingDecisions = sqliteTable('routing_decisions', {
 
 export type RoutingDecisionRow = typeof routingDecisions.$inferSelect;
 
+// ── qq_messages：QQ 入站消息（webhook C2C_MESSAGE_CREATE）──
+// 非文字部分（图片/语音/表情/卡片…）以 parts JSON 保留，供后续扩展；
+// id = QQ 消息 id（用于去重、被动回复 msg_id）。
+
+export const qqMessages = sqliteTable('qq_messages', {
+  id: text('id').primaryKey(),
+  eventType: text('event_type').notNull().default('C2C_MESSAGE_CREATE'),
+  openid: text('openid'),
+  username: text('username'),
+  messageType: integer('message_type').notNull().default(0),
+  text: text('text'),
+  parts: text('parts').notNull().default('[]'),
+  raw: text('raw'),
+  /** QQ 消息索引（message_scene.ext 的 msg_idx）；被引用时别人的 ref_msg_idx 会指向它 */
+  msgIdx: text('msg_idx'),
+  /** 本条消息引用的消息索引（message_scene.ext 的 ref_msg_idx） */
+  refMsgIdx: text('ref_msg_idx'),
+  status: text('status').notNull().default('received'), // received | processing | processed | unsupported | busy | failed
+  sessionId: text('session_id'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export type QQMessageRow = typeof qqMessages.$inferSelect;
+
+// ── qq_outbound_messages：我们通过 QQ API 发出的消息（记录 ref_idx → session 映射）──
+// 用户引用（quote）某条机器人消息时，入站事件带 ref_msg_idx == 这里 ref_idx → 找到 session。
+
+export const qqOutboundMessages = sqliteTable(
+  'qq_outbound_messages',
+  {
+    id: text('id').primaryKey(),
+    refIdx: text('ref_idx'),
+    qqMsgId: text('qq_msg_id'),
+    openid: text('openid'),
+    sessionId: text('session_id'),
+    agentSlug: text('agent_slug'),
+    kind: text('kind').notNull().default('final'), // ack | final | notice
+    content: text('content'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('idx_qq_outbound_ref_idx').on(t.refIdx)],
+);
+
+export type QQOutboundMessageRow = typeof qqOutboundMessages.$inferSelect;
+
+// ── session_decisions：会话仲裁（Session Arbiter）决策日志 ──
+
+export const sessionDecisions = sqliteTable('session_decisions', {
+  id: text('id').primaryKey(),
+  openid: text('openid'),
+  messageId: text('message_id'),
+  action: text('action').notNull(), // continue | new
+  method: text('method').notNull(), // quote | rule | llm | fallback
+  confidence: text('confidence'),
+  reason: text('reason'),
+  fromSessionId: text('from_session_id'),
+  sessionId: text('session_id'),
+  contextTokens: integer('context_tokens'),
+  contextBudget: integer('context_budget'),
+  contextRatio: text('context_ratio'),
+  createdAt: text('created_at').notNull(),
+});
+
+export type SessionDecisionRow = typeof sessionDecisions.$inferSelect;
+
 // ── interview_settings 面试提醒配置表（单例，id 恒为 1）──
 
 export const interviewSettings = sqliteTable('interview_settings', {

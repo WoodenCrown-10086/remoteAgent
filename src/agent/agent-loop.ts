@@ -1,5 +1,6 @@
 import { streamText, stepCountIs, pruneMessages } from 'ai';
 import { createDeepseek } from '@/lib/deepseek';
+import { runWithLlmContext, type LlmCallContext } from './llm-gate';
 import type { SSEEvent } from './types';
 
 // ── 类型 ──
@@ -47,6 +48,8 @@ export interface AgentLoopParams {
   /** 模型 id（由模型路由 resolveModelId 解析；不传则用默认 deepseek-v4-flash） */
   modelId?: string;
   signal?: AbortSignal;
+  /** LlmGate 调用上下文（sessionId / label / priority） */
+  llmContext?: LlmCallContext;
 }
 
 // ── 消费一轮流：SSE 推送 + 收集 text/toolCalls/finishReason ──
@@ -152,6 +155,7 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<void> {
     agentRole,
     modelId,
     signal,
+    llmContext,
   } = params;
 
   let messages = [...initialMessages];
@@ -169,14 +173,18 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<void> {
     const preMessages = messages;   // retry 回滚用
     let result: any;
     try {
-      result = await streamText({
-        model: createDeepseek(apiKey)(modelId || 'deepseek-v4-flash'),
-        system: systemPrompt,
-        messages,
-        tools,
-        stopWhen: stepCountIs(maxStepsPerRound),
-        abortSignal: signal,
-      });
+      // LlmGate：传 sessionId/label/priority（AsyncLocalStorage），每次真实 doStream 会申请槽位
+      result = await runWithLlmContext(llmContext ?? {}, () =>
+        streamText({
+          model: createDeepseek(apiKey)(modelId || 'deepseek-v4-flash'),
+          system: systemPrompt,
+          messages,
+          tools,
+          stopWhen: stepCountIs(maxStepsPerRound),
+          abortSignal: signal,
+          maxRetries: 0, // 重试统一由 LlmGate 做（429 cooldown + 指数退避）
+        }),
+      );
     } catch (e: any) {
       await hooks?.onError?.({ error: e, roundIndex: round });
       // 模型调用中断/失败：向上抛出，让 runner 把任务标记为 error（而非静默「完成」）
