@@ -202,7 +202,7 @@ export default function AgentForm({ mode, initial, tools, skills, methodologies 
                 </div>
                 <p className="v-field-hint">小写字母、数字或短横线，2~49 个字符。</p>
               </div>
-              <div className="v-field-group">
+              <div className="v-field-group" style={{ marginTop: 0 }}>
                 <label className="v-field-label" htmlFor="agent-name">name <span className="v-field-hint is-inline">显示名称</span></label>
                 <div className="v-input-wrap">
                   <input
