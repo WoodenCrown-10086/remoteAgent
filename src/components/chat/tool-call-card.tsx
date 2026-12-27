@@ -10,9 +10,10 @@ import {
   CheckCircle2,
   XCircle,
   Loader2,
+  ArrowUpRight,
 } from 'lucide-react';
 
-// ── 类型 ──
+// ── 类型（接口不变） ──
 
 export interface FileChange {
   path: string;
@@ -21,27 +22,16 @@ export interface FileChange {
 }
 
 export interface ToolCallCardProps {
-  /** 工具类型：command=命令执行 / file=文件改动 / generic=其他工具 */
   kind: 'command' | 'file' | 'generic';
-  /** 卡片标题，如 "命令已执行" / "2 个文件已更改" */
   title?: string;
-  /** 执行的命令（kind=command 时显示） */
   command?: string;
-  /** 文件改动列表（kind=file 时显示） */
   files?: FileChange[];
-  /** 工具名（generic / 折叠区显示） */
   toolName?: string;
-  /** 执行状态 */
   status?: 'success' | 'error' | 'running';
-  /** 原始参数（展开区显示） */
   args?: Record<string, unknown>;
-  /** 结果摘要（展开区显示） */
   resultSummary?: string;
-  /** 截图等图片 URL（展开时显示） */
   imageUrl?: string;
 }
-
-// ── 图标映射 ──
 
 const KIND_ICON = {
   command: TerminalSquare,
@@ -49,11 +39,16 @@ const KIND_ICON = {
   generic: Wrench,
 };
 
+const STATUS_LABEL: Record<NonNullable<ToolCallCardProps['status']>, string> = {
+  running: '运行中',
+  error: '未通过',
+  success: '完成',
+};
+
 /**
- * 工具调用卡片（统一组件，props 区分类型）
- *
- * 渲染为一行摘要（icon + 标题 + 命令/文件摘要 + 状态标记），
- * 点击展开查看完整参数与结果。
+ * 工具调用台账行 · PRISM VEIL
+ * 把原先的 Slate 小卡片改成发丝线分组的一行台账；展开/收起与全部 props 行为不变。
+ * 标题与命令摘要均截断单行，完整内容通过 title 与展开区查看，防止长路径/长命令撑破布局。
  */
 export default function ToolCallCard({
   kind = 'generic',
@@ -73,7 +68,6 @@ export default function ToolCallCard({
   const additions = kind === 'file' ? files.reduce((s, f) => s + (f.additions || 0), 0) : 0;
   const deletions = kind === 'file' ? files.reduce((s, f) => s + (f.deletions || 0), 0) : 0;
 
-  // 默认标题
   const resolvedTitle =
     title ||
     (kind === 'command'
@@ -83,88 +77,76 @@ export default function ToolCallCard({
         : toolName || '工具调用');
 
   return (
-    <div className="my-1.5 rounded-lg border border-slate-200 bg-slate-50/70 overflow-hidden">
-      {/* 摘要行 */}
+    <div className={`v-tool-row is-${status}`}>
       <button
+        type="button"
         onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center gap-1.5 px-2.5 py-1.5 text-xs hover:bg-slate-100/70 transition-colors text-left"
+        aria-expanded={open}
+        className="v-tool-summary"
       >
-        {open ? (
-          <ChevronDown size={12} className="text-slate-400 shrink-0" />
-        ) : (
-          <ChevronRight size={12} className="text-slate-400 shrink-0" />
-        )}
-        <Icon size={13} className="text-slate-500 shrink-0" />
+        <span className="v-tool-chev" aria-hidden="true">
+          {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+        </span>
+        <span className="v-tool-ico" aria-hidden="true">
+          <Icon size={14} />
+        </span>
 
-        <span className="font-medium text-slate-700 shrink-0">{resolvedTitle}</span>
-
-        {/* 摘要内容 */}
-        {kind === 'command' && command && (
-          <code className="truncate font-mono text-[11px] text-slate-500 bg-white/70 rounded px-1.5 py-0.5 border border-slate-200">
-            {command}
-          </code>
-        )}
-        {kind === 'file' && fileCount > 0 && (
-          <span className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono text-green-600 shrink-0">+{additions}</span>
-            <span className="text-[11px] font-mono text-red-500 shrink-0">-{deletions}</span>
-            <span className="truncate font-mono text-[11px] text-slate-500">
-              {files[0]?.path}
-              {fileCount > 1 ? ` +${fileCount - 1} 个` : ''}
+        <span className="v-tool-main">
+          <span className="v-tool-title" title={resolvedTitle}>{resolvedTitle}</span>
+          {kind === 'command' && command ? (
+            <code className="v-tool-code" title={command}>{command}</code>
+          ) : kind === 'file' && fileCount > 0 ? (
+            <span className="v-tool-sub">
+              <span className="v-diff-add">+{additions}</span>
+              <span className="v-diff-del">-{deletions}</span>
+              <span className="v-tool-code" title={files[0]?.path}>
+                {files[0]?.path}{fileCount > 1 ? `  +${fileCount - 1} 个` : ''}
+              </span>
             </span>
-          </span>
-        )}
-        {kind === 'generic' && toolName && (
-          <span className="truncate font-mono text-[11px] text-slate-500">{toolName}</span>
-        )}
+          ) : kind === 'generic' && toolName ? (
+            <span className="v-tool-sub is-ellipsis" title={toolName}>{toolName}</span>
+          ) : null}
+        </span>
 
-        {/* 状态标记 */}
-        <span className="ml-auto shrink-0">
+        <span className="v-tool-status">
           {status === 'running' ? (
-            <Loader2 size={12} className="text-blue-500 animate-spin" />
+            <Loader2 size={12} aria-hidden="true" />
           ) : status === 'error' ? (
-            <XCircle size={12} className="text-red-500" />
+            <XCircle size={12} aria-hidden="true" />
           ) : (
-            <CheckCircle2 size={12} className="text-green-500" />
+            <CheckCircle2 size={12} aria-hidden="true" />
           )}
+          {STATUS_LABEL[status] || STATUS_LABEL.success}
         </span>
       </button>
 
-      {/* 文件列表（kind=file 展开） */}
       {open && kind === 'file' && files.length > 0 && (
-        <div className="px-3 pb-2 border-t border-slate-100">
-          <div className="pt-1.5 space-y-0.5">
-            {files.map((f, i) => (
-              <div key={i} className="flex items-center gap-2 text-[11px] font-mono">
-                <span className="text-slate-400 flex-1 truncate">{f.path}</span>
-                <span className="text-green-600 shrink-0">+{f.additions || 0}</span>
-                <span className="text-red-500 shrink-0">-{f.deletions || 0}</span>
-              </div>
-            ))}
-          </div>
+        <div className="v-tool-details">
+          {files.map((f, i) => (
+            <div key={i} className="v-tool-detail-file">
+              <span className="path" title={f.path}>{f.path}</span>
+              <span className="v-diff-add">+{f.additions || 0}</span>
+              <span className="v-diff-del">-{f.deletions || 0}</span>
+            </div>
+          ))}
         </div>
       )}
 
-      {/* 参数/结果展开 */}
       {open && (args || resultSummary || imageUrl) && (
-        <div className="px-3 pb-2 border-t border-slate-100 space-y-1.5">
+        <div className="v-tool-details">
           {resultSummary && (
-            <p className="pt-1.5 text-[11px] text-slate-600 leading-relaxed">{resultSummary}</p>
+            <p className="v-tool-result-text" style={{ paddingTop: 0 }}>{resultSummary}</p>
           )}
           {imageUrl && (
-            <a href={imageUrl} target="_blank" rel="noreferrer" className="block pt-1.5">
-              <img
-                src={imageUrl}
-                alt="screenshot"
-                className="w-full rounded border border-slate-200"
-              />
-              <span className="mt-1 block text-[11px] text-blue-600">点击查看大图 ↗</span>
+            <a href={imageUrl} target="_blank" rel="noreferrer" className="v-tool-image">
+              <img src={imageUrl} alt="工具执行截图" />
+              <span className="v-tool-image-label">
+                查看大图 <ArrowUpRight size={12} />
+              </span>
             </a>
           )}
           {args && Object.keys(args).length > 0 && (
-            <pre className="text-[11px] font-mono text-slate-500 whitespace-pre-wrap break-all bg-white/70 rounded p-1.5 border border-slate-200 max-h-40 overflow-auto">
-              {JSON.stringify(args, null, 2)}
-            </pre>
+            <pre className="v-tool-json">{JSON.stringify(args, null, 2)}</pre>
           )}
         </div>
       )}

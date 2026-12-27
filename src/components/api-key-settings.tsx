@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Eye, EyeOff, Check, KeyRound, Box, MessageCircle, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Check, KeyRound, Box, MessageCircle, Loader2, Trash2, Lock } from 'lucide-react';
 
 export interface QQBotConfig {
   appId: string;
@@ -16,6 +16,10 @@ interface Props {
   onSave: (apiKey: string, e2bApiKey: string, qqBot: QQBotConfig) => void;
 }
 
+/**
+ * 连接与密钥 · PRISM VEIL
+ * 仅改造信息层级与表单视觉；绑定、保存、清除、密码显隐全部沿用原有逻辑。
+ */
 export default function ApiKeySettings({ apiKey, e2bApiKey, qqBot, onSave }: Props) {
   const [inputDeepseek, setInputDeepseek] = useState(apiKey);
   const [inputE2b, setInputE2b] = useState(e2bApiKey);
@@ -78,7 +82,7 @@ export default function ApiKeySettings({ apiKey, e2bApiKey, qqBot, onSave }: Pro
       const data = await res.json();
       if (res.ok && data.status === 'done' && data.openid) {
         setInputQQOpenid(data.openid);
-        setBindStatus('✅ 已获取 openid，点击「保存」生效');
+        setBindStatus('已获取 openid，点击「保存」生效');
       } else {
         setBindError(data.error || '绑定失败');
         setBindStatus('');
@@ -92,153 +96,171 @@ export default function ApiKeySettings({ apiKey, e2bApiKey, qqBot, onSave }: Pro
   };
 
   return (
-    <div>
-      {/* 说明 */}
-      <p className="text-xs text-gray-500 mb-4 leading-relaxed">
-        填写你自己的 API Keys。仅保存在当前浏览器 (localStorage)，
-        不会上传服务器或提交到 Git。留空则使用服务端环境变量。
+    <div className="v-form v-keys-form">
+      <p className="v-keys-intro">
+        填写你自己的 API Keys。仅保存在当前浏览器（localStorage），不会上传服务器或提交到 Git；
+        留空则使用服务端环境变量。
       </p>
 
       {/* DeepSeek API Key */}
-      <label className="block text-xs font-medium text-gray-600 mb-1">
-        DeepSeek API Key
-        <span className="text-gray-400 font-normal">
-          （环境变量: <code className="bg-gray-100 px-1 rounded">DEEPSEEK_API_KEY</code>）
-        </span>
-      </label>
-      <div className="flex items-center gap-2 border rounded-lg px-3 py-2 mb-4 focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-400">
-        <KeyRound size={14} className="text-gray-400 shrink-0" />
-        <input
-          type={show ? 'text' : 'password'}
-          className="flex-1 text-sm outline-none bg-transparent"
-          placeholder="sk-..."
-          value={inputDeepseek}
-          onChange={(e) => setInputDeepseek(e.target.value)}
-        />
-        <button
-          onClick={() => setShow((v) => !v)}
-          className="text-gray-400 hover:text-gray-600 shrink-0"
-          title={show ? '隐藏' : '显示'}
-        >
-          {show ? <EyeOff size={14} /> : <Eye size={14} />}
-        </button>
+      <div className="v-field-group v-key-section">
+        <div className="v-field-label-row">
+          <label className="v-field-label" htmlFor="prism-deepseek-key">DeepSeek API Key</label>
+          <span className="v-field-badge">模型推理</span>
+        </div>
+        <div className="v-input-wrap">
+          <span className="v-input-lead" aria-hidden="true"><KeyRound size={14} /></span>
+          <input
+            id="prism-deepseek-key"
+            type={show ? 'text' : 'password'}
+            autoComplete="off"
+            className="v-input v-input-password"
+            maxLength={512}
+            placeholder="sk-..."
+            value={inputDeepseek}
+            onChange={(e) => setInputDeepseek(e.target.value)}
+          />
+          <button
+            type="button"
+            onClick={() => setShow((v) => !v)}
+            className="v-input-toggle"
+            title={show ? '隐藏密钥' : '显示密钥'}
+            aria-label={show ? '隐藏密钥' : '显示密钥'}
+          >
+            {show ? <EyeOff size={14} /> : <Eye size={14} />}
+          </button>
+        </div>
+        <p className="v-field-hint">
+          驱动 Agent 的规划、编码与总结。环境变量：<code>DEEPSEEK_API_KEY</code>。
+        </p>
       </div>
 
       {/* E2B API Key */}
-      <label className="block text-xs font-medium text-gray-600 mb-1">
-        E2B 沙箱 API Key
-        <span className="text-gray-400 font-normal">
-          （环境变量: <code className="bg-gray-100 px-1 rounded">E2B_API_KEY</code>）
-        </span>
-      </label>
-      <div className="flex items-center gap-2 border rounded-lg px-3 py-2 mb-4 focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-400">
-        <Box size={14} className="text-gray-400 shrink-0" />
-        <input
-          type={show ? 'text' : 'password'}
-          className="flex-1 text-sm outline-none bg-transparent"
-          placeholder="e2b_..."
-          value={inputE2b}
-          onChange={(e) => setInputE2b(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') handleSave();
-          }}
-        />
-        <button
-          onClick={() => setShow((v) => !v)}
-          className="text-gray-400 hover:text-gray-600 shrink-0"
-          title={show ? '隐藏' : '显示'}
-        >
-          {show ? <EyeOff size={14} /> : <Eye size={14} />}
-        </button>
+      <div className="v-field-group v-key-section">
+        <div className="v-field-label-row">
+          <label className="v-field-label" htmlFor="prism-e2b-key">E2B 沙箱 API Key</label>
+          <span className="v-field-badge">云端沙箱</span>
+        </div>
+        <div className="v-input-wrap">
+          <span className="v-input-lead" aria-hidden="true"><Box size={14} /></span>
+          <input
+            id="prism-e2b-key"
+            type={show ? 'text' : 'password'}
+            autoComplete="off"
+            className="v-input v-input-password"
+            maxLength={512}
+            placeholder="e2b_..."
+            value={inputE2b}
+            onChange={(e) => setInputE2b(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleSave();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setShow((v) => !v)}
+            className="v-input-toggle"
+            title={show ? '隐藏密钥' : '显示密钥'}
+            aria-label={show ? '隐藏密钥' : '显示密钥'}
+          >
+            {show ? <EyeOff size={14} /> : <Eye size={14} />}
+          </button>
+        </div>
+        <p className="v-field-hint">
+          用于创建隔离的运行环境。环境变量：<code>E2B_API_KEY</code>。
+        </p>
       </div>
 
-      {/* QQ 机器人（任务完成通知） */}
-      <div className="border-t border-gray-100 pt-3">
-        <div className="flex items-center gap-2 mb-2">
-          <MessageCircle size={14} className="text-gray-500" />
-          <span className="text-xs font-medium text-gray-600">
-            QQ 机器人通知（任务完成后推送）
-          </span>
-        </div>
+      <div className="v-form-divider" />
+      <div className="v-form-section-label">QQ BOT · 通知通道</div>
+      <div className="v-qq-title">
+        <MessageCircle size={14} aria-hidden="true" />
+        <span>QQ 机器人通知</span>
+        <small>任务完成后推送</small>
+      </div>
 
-        <label className="block text-xs font-medium text-gray-600 mb-1">
-          QQ Bot AppID
-        </label>
-        <div className="flex items-center gap-2 border rounded-lg px-3 py-2 mb-3 focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-400">
-          <KeyRound size={14} className="text-gray-400 shrink-0" />
+      <div className="v-field-group v-key-section">
+        <label className="v-field-label" htmlFor="prism-qq-appid">QQ Bot AppID</label>
+        <div className="v-input-wrap">
+          <span className="v-input-lead" aria-hidden="true"><KeyRound size={14} /></span>
           <input
-            className="flex-1 text-sm outline-none bg-transparent"
+            id="prism-qq-appid"
+            className="v-input"
+            maxLength={128}
             placeholder="1905478960"
             value={inputQQAppId}
             onChange={(e) => setInputQQAppId(e.target.value)}
           />
         </div>
+      </div>
 
-        <label className="block text-xs font-medium text-gray-600 mb-1">
-          QQ Bot AppSecret
-        </label>
-        <div className="flex items-center gap-2 border rounded-lg px-3 py-2 mb-3 focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-400">
-          <KeyRound size={14} className="text-gray-400 shrink-0" />
+      <div className="v-field-group v-key-section">
+        <label className="v-field-label" htmlFor="prism-qq-secret">QQ Bot AppSecret</label>
+        <div className="v-input-wrap">
+          <span className="v-input-lead" aria-hidden="true"><KeyRound size={14} /></span>
           <input
+            id="prism-qq-secret"
             type={show ? 'text' : 'password'}
-            className="flex-1 text-sm outline-none bg-transparent"
+            autoComplete="off"
+            className="v-input v-input-password"
+            maxLength={512}
             placeholder="留空则用环境变量 QQ_BOT_APP_SECRET"
             value={inputQQSecret}
             onChange={(e) => setInputQQSecret(e.target.value)}
           />
           <button
+            type="button"
             onClick={() => setShow((v) => !v)}
-            className="text-gray-400 hover:text-gray-600 shrink-0"
-            title={show ? '隐藏' : '显示'}
+            className="v-input-toggle"
+            title={show ? '隐藏密钥' : '显示密钥'}
+            aria-label={show ? '隐藏密钥' : '显示密钥'}
           >
             {show ? <EyeOff size={14} /> : <Eye size={14} />}
           </button>
         </div>
+      </div>
 
-        <label className="block text-xs font-medium text-gray-600 mb-1">
-          接收者（user_openid）
-        </label>
-        <div className="flex items-center gap-2 border rounded-lg px-3 py-2 focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-400">
-          <MessageCircle size={14} className="text-gray-400 shrink-0" />
+      <div className="v-field-group v-key-section">
+        <label className="v-field-label" htmlFor="prism-qq-openid">接收者（user_openid）</label>
+        <div className="v-input-wrap">
+          <span className="v-input-lead" aria-hidden="true"><MessageCircle size={14} /></span>
           <input
-            className="flex-1 text-sm outline-none bg-transparent"
+            id="prism-qq-openid"
+            className="v-input"
+            maxLength={512}
             placeholder="绑定后自动填入（或留空用环境变量）"
             value={inputQQOpenid}
             onChange={(e) => setInputQQOpenid(e.target.value)}
           />
         </div>
-
-        {/* 绑定机器人：一键通过 WebSocket 获取 openid */}
-        <button
-          onClick={handleBind}
-          disabled={binding}
-          className="mt-2 w-full flex items-center justify-center gap-1.5 px-3 py-2 border border-blue-200 text-blue-600 rounded-lg text-xs hover:bg-blue-50 disabled:opacity-50"
-        >
-          {binding ? (
-            <>
-              <Loader2 size={13} className="animate-spin" />
-              绑定中…
-            </>
-          ) : (
-            '绑定机器人（自动获取 openid）'
-          )}
-        </button>
-        {bindStatus && (
-          <p className="text-[11px] text-blue-600 mt-1 leading-relaxed">{bindStatus}</p>
-        )}
-        {bindError && (
-          <p className="text-[11px] text-red-500 mt-1 leading-relaxed">{bindError}</p>
-        )}
-        <p className="text-[11px] text-gray-400 mt-1 leading-relaxed">
-          点「绑定」后会自动连接 QQ 网关，然后用 QQ 私聊机器人发一条消息，即可自动回填 openid。
-        </p>
       </div>
 
-      {/* 操作按钮 */}
-      <div className="flex items-center gap-2 mt-4">
+      <button
+        type="button"
+        onClick={handleBind}
+        disabled={binding}
+        className="v-btn v-btn-outline v-bind-btn"
+      >
+        {binding ? (
+          <>
+            <Loader2 size={13} className="animate-spin" />
+            绑定中…
+          </>
+        ) : (
+          '绑定机器人（自动获取 openid）'
+        )}
+      </button>
+      {bindStatus && <p className="v-field-hint" style={{ marginTop: 7, color: 'var(--v-cyan-deep)' }}>{bindStatus}</p>}
+      {bindError && <p className="v-error-text" style={{ marginTop: 7 }}>{bindError}</p>}
+      <p className="v-field-hint" style={{ marginTop: 7 }}>
+        点「绑定」后会自动连接 QQ 网关，然后用 QQ 私聊机器人发一条消息，即可自动回填 openid。
+      </p>
+
+      <div className="v-form-actions">
         <button
+          type="button"
           onClick={handleSave}
-          className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2 bg-blue-500 text-white rounded-lg text-sm hover:bg-blue-600 disabled:opacity-50"
+          className="v-btn v-btn-primary"
           disabled={saved}
         >
           {saved ? (
@@ -251,13 +273,20 @@ export default function ApiKeySettings({ apiKey, e2bApiKey, qqBot, onSave }: Pro
         </button>
         {hasAnyKey && (
           <button
+            type="button"
             onClick={handleClear}
-            className="px-3 py-2 border border-red-200 text-red-500 rounded-lg text-sm hover:bg-red-50"
+            className="v-btn v-btn-danger"
+            title="清除当前浏览器中的本地密钥"
           >
+            <Trash2 size={14} />
             清除
           </button>
         )}
       </div>
+      <p className="v-secure-note">
+        <Lock size={12} aria-hidden="true" />
+        <span>密钥只保存在当前浏览器；服务端不会持久化这些字段，请不要把真实密钥粘贴到公开会话中。</span>
+      </p>
     </div>
   );
 }

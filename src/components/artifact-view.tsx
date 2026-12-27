@@ -87,52 +87,46 @@ function downloadCsv(title: string, columns: Column[], rows: Record<string, any>
 function TableView({ art }: { art: ArtifactRecord }) {
   const { columns, rows, caption } = useMemo(() => normalizeTable(art.payload), [art.payload]);
   if (columns.length === 0) {
-    return <pre className="text-xs whitespace-pre-wrap">{JSON.stringify(art.payload, null, 2)}</pre>;
+    return <pre className="v-artifact-pre">{JSON.stringify(art.payload, null, 2)}</pre>;
   }
   return (
     <div>
-      <div className="max-h-80 overflow-auto rounded border">
-        <table className="w-full border-collapse text-xs">
-          <thead className="sticky top-0 bg-muted">
+      <div className="v-table-scroll">
+        <table className="v-table-el">
+          <thead>
             <tr>
               {columns.map((c) => (
-                <th
-                  key={c.key}
-                  className="border-b px-2 py-1.5 text-left font-medium whitespace-nowrap"
-                >
-                  {c.label}
-                </th>
+                <th key={c.key} title={c.label}>{c.label}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {rows.map((r, i) => (
-              <tr key={i} className="even:bg-muted/30">
-                {columns.map((c) => (
-                  <td key={c.key} className="border-b px-2 py-1 align-top">
-                    {r[c.key] === null || r[c.key] === undefined || r[c.key] === ''
+              <tr key={i}>
+                {columns.map((c) => {
+                  const value =
+                    r[c.key] === null || r[c.key] === undefined || r[c.key] === ''
                       ? '—'
-                      : String(r[c.key])}
-                  </td>
-                ))}
+                      : String(r[c.key]);
+                  return <td key={c.key} title={value}>{value}</td>;
+                })}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
-        <span>
-          共 {rows.length} 行 · {columns.length} 列
-        </span>
+      <div className="v-folio-foot">
+        <span className="v-folio-count">共 {rows.length} 行 · {columns.length} 列</span>
+        {caption && <span className="v-caption">{caption}</span>}
         <button
           type="button"
           onClick={() => downloadCsv(art.title, columns, rows)}
-          className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 hover:bg-muted"
+          className="v-text-action"
+          title="下载 CSV"
         >
-          <Download size={11} /> CSV
+          <Download size={12} /> CSV
         </button>
       </div>
-      {caption && <p className="mt-1 text-[11px] text-muted-foreground">{caption}</p>}
     </div>
   );
 }
@@ -152,12 +146,12 @@ function FormView({ art, onSubmit }: { art: ArtifactRecord; onSubmit?: (text: st
   const [submitted, setSubmitted] = useState(false);
 
   if (fields.length === 0) {
-    return <pre className="text-xs whitespace-pre-wrap">{JSON.stringify(art.payload, null, 2)}</pre>;
+    return <pre className="v-artifact-pre">{JSON.stringify(art.payload, null, 2)}</pre>;
   }
 
   return (
     <form
-      className="space-y-2"
+      className="v-artifact-form"
       onSubmit={(e) => {
         e.preventDefault();
         const text = `我填写了表单「${art.title}」：\n${JSON.stringify(values, null, 2)}`;
@@ -169,10 +163,10 @@ function FormView({ art, onSubmit }: { art: ArtifactRecord; onSubmit?: (text: st
         const id = `${art.id}-${f.name}`;
         const label = f.label || f.name;
         return (
-          <div key={f.name} className="flex flex-col gap-1">
-            <label htmlFor={id} className="text-xs font-medium">
+          <div key={f.name} className="v-field-group">
+            <label htmlFor={id} className="v-field-label">
               {label}
-              {f.required && <span className="text-red-500"> *</span>}
+              {f.required && <span style={{ color: 'var(--v-rose-ink)' }}> *</span>}
             </label>
             {f.type === 'textarea' ? (
               <textarea
@@ -181,53 +175,59 @@ function FormView({ art, onSubmit }: { art: ArtifactRecord; onSubmit?: (text: st
                 placeholder={f.placeholder}
                 value={values[f.name] ?? ''}
                 onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}
-                className="min-h-16 rounded border bg-background px-2 py-1 text-xs"
+                className="v-textarea"
+                style={{ minHeight: 70 }}
               />
             ) : f.type === 'select' ? (
-              <select
-                id={id}
-                required={f.required}
-                value={values[f.name] ?? ''}
-                onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}
-                className="rounded border bg-background px-2 py-1 text-xs"
-              >
-                <option value="">请选择…</option>
-                {(f.options || []).map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-              </select>
+              <div className="v-select-wrap">
+                <select
+                  id={id}
+                  required={f.required}
+                  value={values[f.name] ?? ''}
+                  onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}
+                  className="v-select"
+                >
+                  <option value="">请选择…</option>
+                  {(f.options || []).map((o) => (
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
+                  ))}
+                </select>
+              </div>
             ) : f.type === 'checkbox' ? (
               <input
                 id={id}
                 type="checkbox"
                 checked={!!values[f.name]}
                 onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.checked }))}
+                className="v-switch"
               />
             ) : (
-              <input
-                id={id}
-                type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
-                required={f.required}
-                placeholder={f.placeholder}
-                value={values[f.name] ?? ''}
-                onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}
-                className="rounded border bg-background px-2 py-1 text-xs"
-              />
+              <div className="v-input-wrap">
+                <input
+                  id={id}
+                  type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
+                  required={f.required}
+                  placeholder={f.placeholder}
+                  value={values[f.name] ?? ''}
+                  onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}
+                  className="v-input v-input-ui"
+                />
+              </div>
             )}
           </div>
         );
       })}
-      <div className="flex items-center gap-2">
+      <div className="v-artifact-form-actions">
         <button
           type="submit"
           disabled={!onSubmit}
-          className="rounded bg-primary px-2 py-1 text-xs font-medium text-primary-foreground disabled:opacity-50"
+          className="v-btn v-btn-primary v-btn-sm"
         >
           {art.payload?.submitLabel || '提交'}
         </button>
-        {submitted && <span className="text-[11px] text-muted-foreground">已提交给 Agent</span>}
+        {submitted && <span className="v-artifact-submitted">已提交给 Agent</span>}
       </div>
     </form>
   );
@@ -241,25 +241,23 @@ function ArtifactBody({ art, onSubmit }: { art: ArtifactRecord; onSubmit?: (text
       return <FormView art={art} onSubmit={onSubmit} />;
     case 'markdown':
       return (
-        <pre className="text-xs whitespace-pre-wrap leading-relaxed">
+        <pre className="v-artifact-markdown">
           {art.payload?.markdown || art.payload?.text || JSON.stringify(art.payload)}
         </pre>
       );
     case 'links': {
       const links = Array.isArray(art.payload?.links) ? art.payload.links : [];
+      if (links.length === 0) {
+        return <p className="v-field-hint">暂无来源链接。</p>;
+      }
       return (
-        <ul className="space-y-1 text-xs">
+        <ul className="v-artifact-links">
           {links.map((l: any, i: number) => (
-            <li key={i} className="flex flex-wrap items-baseline gap-1">
-              <a
-                href={l.url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-blue-600 underline break-all"
-              >
+            <li key={i} className="v-artifact-link-item">
+              <a href={l.url} target="_blank" rel="noreferrer" title={l.title || l.url}>
                 {l.title || l.url}
               </a>
-              {l.desc && <span className="text-muted-foreground">— {l.desc}</span>}
+              {l.desc && <span>— {l.desc}</span>}
             </li>
           ))}
         </ul>
@@ -268,10 +266,10 @@ function ArtifactBody({ art, onSubmit }: { art: ArtifactRecord; onSubmit?: (text
     case 'kv': {
       const items = Array.isArray(art.payload?.items) ? art.payload.items : [];
       return (
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-xs">
+        <dl className="v-artifact-kv">
           {items.map((it: any, i: number) => (
-            <div key={i} className="contents">
-              <dt className="text-muted-foreground">{it.label}</dt>
+            <div key={i} style={{ display: 'contents' }}>
+              <dt>{it.label}</dt>
               <dd>{String(it.value)}</dd>
             </div>
           ))}
@@ -279,30 +277,32 @@ function ArtifactBody({ art, onSubmit }: { art: ArtifactRecord; onSubmit?: (text
       );
     }
     default:
-      return <pre className="text-xs whitespace-pre-wrap">{JSON.stringify(art.payload, null, 2)}</pre>;
+      return <pre className="v-artifact-pre">{JSON.stringify(art.payload, null, 2)}</pre>;
   }
 }
 
 export default function ArtifactView({ artifacts, onSubmit }: Props) {
   if (!artifacts || artifacts.length === 0) return null;
   return (
-    <div className="space-y-2">
+    <div className="v-artifacts-stack">
       {artifacts.map((art) => {
         const meta = KIND_META[art.kind] || { label: art.kind, icon: <FileText size={12} /> };
         return (
-          <div key={art.id} className="rounded-lg border bg-background p-2.5 shadow-sm">
-            <div className="mb-1.5 flex items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+          <article key={art.id} className="v-folio">
+            <div className="v-folio-head">
+              <span className="v-folio-kind">
                 {meta.icon}
                 {meta.label}
               </span>
-              <span className="text-xs font-semibold">{art.title}</span>
+              <div className="v-folio-title-wrap">
+                <span className="v-folio-title" title={art.title}>{art.title}</span>
+                {art.description && <p className="v-folio-desc">{art.description}</p>}
+              </div>
             </div>
-            {art.description && (
-              <p className="mb-1.5 text-[11px] text-muted-foreground">{art.description}</p>
-            )}
-            <ArtifactBody art={art} onSubmit={onSubmit} />
-          </div>
+            <div className="v-folio-body">
+              <ArtifactBody art={art} onSubmit={onSubmit} />
+            </div>
+          </article>
         );
       })}
     </div>

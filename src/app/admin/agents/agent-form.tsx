@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Check, Info, Save, Trash2 } from 'lucide-react';
 
 export interface AgentFormTool {
   id: string;
@@ -124,196 +125,356 @@ export default function AgentForm({ mode, initial, tools, skills, methodologies 
     }
   }
 
+
+  const hasIdentity = Boolean(slug.trim() && name.trim());
+  const checklist = [
+    {
+      ok: hasIdentity,
+      text: hasIdentity
+        ? 'slug 与 name 已填写，可被路由识别'
+        : '填写 slug 与 name，建立可路由的身份',
+    },
+    {
+      ok: Boolean(description.trim()),
+      text: description.trim()
+        ? '已填写职责描述'
+        : '补一句职责描述，让 Router 更懂它',
+    },
+    {
+      ok: selectedTools.length > 0,
+      text: selectedTools.length > 0
+        ? `已绑定 ${selectedTools.length} 个 Tool`
+        : '还没有绑定 Tool',
+    },
+    {
+      ok: selectedSkills.length > 0 || selectedMethods.length > 0,
+      text:
+        selectedSkills.length > 0 || selectedMethods.length > 0
+          ? `Skills ${selectedSkills.length} 项 · 方法论 ${selectedMethods.length} 项`
+          : '尚未绑定 Skills / 方法论',
+    },
+    {
+      ok: status === 'active',
+      text: status === 'active' ? '状态 active，将参与路由' : '状态 disabled，暂不参与路由',
+    },
+  ];
+
   return (
-    <form onSubmit={save} className="space-y-4">
+    <form onSubmit={save} className="v-agent-form">
       {isEngine && (
-        <div className="rounded border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-700">
-          内置引擎 Agent（engine = <code>{c.engine}</code>）：prompt / tools / 验证由该 engine 提供。
-          这里可改名称、描述、关键词、示例、启用状态；prompt/tools 等字段不会生效。
+        <div className="v-callout">
+          <Info size={15} aria-hidden="true" />
+          <span>
+            内置引擎 Agent（engine = <code>{c.engine}</code>）：prompt / tools / 验证由该 engine 提供。
+            这里可改名称、描述、关键词、示例、启用状态；prompt / tools 等字段不会生效。
+          </span>
         </div>
       )}
 
-      <div className="grid gap-3 md:grid-cols-2">
-        <label className="block text-xs">
-          <span className="font-medium">slug（唯一路由 id）</span>
-          <input
-            value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-            disabled={isEngine}
-            placeholder="report-designer"
-            className="mt-1 w-full rounded border px-2 py-1.5 text-sm disabled:bg-zinc-100"
-          />
-        </label>
-        <label className="block text-xs">
-          <span className="font-medium">name</span>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="报表设计师 Agent"
-            className="mt-1 w-full rounded border px-2 py-1.5 text-sm"
-          />
-        </label>
-      </div>
+      <div className="v-form-layout">
+        <section className="v-admin-panel v-form-sheet">
+          <div className="v-form-section">
+            <div className="v-form-section-head">
+              <span className="v-section-num">01</span>
+              <div>
+                <h2>给它一个清楚的身份</h2>
+                <p>名称用于界面展示；slug 是路由与日志里的稳定标识。</p>
+              </div>
+            </div>
 
-      <label className="block text-xs">
-        <span className="font-medium">description（Router 看到的能力描述）</span>
-        <textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          rows={2}
-          className="mt-1 w-full rounded border px-2 py-1.5 text-sm"
-        />
-      </label>
+            <div className="v-field-grid">
+              <div className="v-field-group">
+                <label className="v-field-label" htmlFor="agent-slug">
+                  slug <span className="v-field-hint is-inline">唯一路由 id</span>
+                </label>
+                <div className={`v-input-wrap${isEngine ? ' is-disabled' : ''}`}>
+                  <input
+                    id="agent-slug"
+                    value={slug}
+                    onChange={(e) => setSlug(e.target.value)}
+                    disabled={isEngine}
+                    placeholder="report-designer"
+                    maxLength={49}
+                    autoComplete="off"
+                    className="v-input"
+                    title="小写字母 / 数字 / 短横线，长度 2~49"
+                  />
+                </div>
+                <p className="v-field-hint">小写字母、数字或短横线，2~49 个字符。</p>
+              </div>
+              <div className="v-field-group">
+                <label className="v-field-label" htmlFor="agent-name">name <span className="v-field-hint is-inline">显示名称</span></label>
+                <div className="v-input-wrap">
+                  <input
+                    id="agent-name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="报表设计师 Agent"
+                    maxLength={80}
+                    className="v-input v-input-ui"
+                  />
+                </div>
+                <p className="v-field-hint">用于侧栏、名录与路由结果里的可读名称。</p>
+              </div>
+            </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
-        <label className="block text-xs">
-          <span className="font-medium">keywords（规则路由，每行一个）</span>
-          <textarea
-            value={keywords}
-            onChange={(e) => setKeywords(e.target.value)}
-            rows={4}
-            className="mt-1 w-full rounded border px-2 py-1.5 text-sm"
-          />
-        </label>
-        <label className="block text-xs">
-          <span className="font-medium">examples（embedding / LLM 路由用，每行一条）</span>
-          <textarea
-            value={examples}
-            onChange={(e) => setExamples(e.target.value)}
-            rows={4}
-            className="mt-1 w-full rounded border px-2 py-1.5 text-sm"
-          />
-        </label>
-      </div>
+            <div className="v-field-group">
+              <label className="v-field-label" htmlFor="agent-description">description <span className="v-field-hint is-inline">Router 看到的能力描述</span></label>
+              <textarea
+                id="agent-description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={2}
+                maxLength={600}
+                placeholder="说明这个角色能替用户完成什么、擅长哪些任务…"
+                className="v-textarea"
+              />
+            </div>
 
-      <label className="block text-xs">
-        <span className="font-medium">systemPrompt（Prompt Agent 的人设/职责）</span>
-        <textarea
-          value={systemPrompt}
-          onChange={(e) => setSystemPrompt(e.target.value)}
-          rows={10}
-          disabled={isEngine}
-          className="mt-1 w-full rounded border px-2 py-1.5 font-mono text-xs disabled:bg-zinc-100"
-        />
-      </label>
-
-      <div className="grid gap-3 md:grid-cols-3">
-        <label className="block text-xs">
-          <span className="font-medium">model（可留空）</span>
-          <input
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            disabled={isEngine}
-            placeholder="deepseek-v4-flash"
-            className="mt-1 w-full rounded border px-2 py-1.5 text-sm disabled:bg-zinc-100"
-          />
-        </label>
-        <label className="block text-xs">
-          <span className="font-medium">maxSteps</span>
-          <input
-            value={maxSteps}
-            onChange={(e) => setMaxSteps(e.target.value)}
-            type="number"
-            min={1}
-            className="mt-1 w-full rounded border px-2 py-1.5 text-sm"
-          />
-        </label>
-        <label className="block text-xs">
-          <span className="font-medium">status</span>
-          <select
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            className="mt-1 w-full rounded border px-2 py-1.5 text-sm"
-          >
-            <option value="active">active（参与路由）</option>
-            <option value="disabled">disabled（不参与路由）</option>
-          </select>
-        </label>
-      </div>
-
-      <div className={`grid gap-4 ${isEngine ? 'pointer-events-none opacity-50' : ''}`}>
-        <fieldset className="rounded border p-3">
-          <legend className="px-1 text-xs font-medium">Tools（绑定 ToolSpec id，运行时会用本次 RunContext 实例化）</legend>
-          <div className="grid max-h-56 grid-cols-2 gap-1 overflow-auto text-xs md:grid-cols-3">
-            {tools.map((t) => (
-              <label key={t.id} className="flex items-start gap-1.5 py-0.5" title={t.description}>
-                <input
-                  type="checkbox"
-                  checked={selectedTools.includes(t.id)}
-                  onChange={() => toggle(selectedTools, setSelectedTools, t.id)}
-                />
-                <span>
-                  {t.id}
-                  <span className="ml-1 text-[10px] text-zinc-400">
-                    {t.requires.join(',')}
-                  </span>
-                </span>
-              </label>
-            ))}
+            <div className="v-field-grid is-three">
+              <div className="v-field-group">
+                <label className="v-field-label" htmlFor="agent-model">model <span className="v-field-hint is-inline">可留空</span></label>
+                <div className={`v-input-wrap${isEngine ? ' is-disabled' : ''}`}>
+                  <input
+                    id="agent-model"
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    disabled={isEngine}
+                    placeholder="deepseek-v4-flash"
+                    maxLength={120}
+                    className="v-input"
+                  />
+                </div>
+              </div>
+              <div className="v-field-group">
+                <label className="v-field-label" htmlFor="agent-max-steps">maxSteps</label>
+                <div className="v-input-wrap">
+                  <input
+                    id="agent-max-steps"
+                    value={maxSteps}
+                    onChange={(e) => setMaxSteps(e.target.value)}
+                    type="number"
+                    min={1}
+                    placeholder="使用默认"
+                    className="v-input"
+                  />
+                </div>
+              </div>
+              <div className="v-field-group">
+                <label className="v-field-label" htmlFor="agent-status">status</label>
+                <div className="v-select-wrap">
+                  <select
+                    id="agent-status"
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
+                    className="v-select"
+                  >
+                    <option value="active">active（参与路由）</option>
+                    <option value="disabled">disabled（不参与路由）</option>
+                  </select>
+                </div>
+              </div>
+            </div>
           </div>
-        </fieldset>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          <fieldset className="rounded border p-3">
-            <legend className="px-1 text-xs font-medium">Skills（渐进披露：清单进 prompt，按需 read_skill）</legend>
-            <div className="max-h-48 space-y-1 overflow-auto text-xs">
-              {skills.map((s) => (
-                <label key={s.name} className="flex items-start gap-1.5" title={s.description}>
-                  <input
-                    type="checkbox"
-                    checked={selectedSkills.includes(s.name)}
-                    onChange={() => toggle(selectedSkills, setSelectedSkills, s.name)}
-                  />
-                  <span>{s.name}</span>
-                </label>
-              ))}
+          <div className="v-form-section">
+            <div className="v-form-section-head">
+              <span className="v-section-num">02</span>
+              <div>
+                <h2>告诉它如何工作</h2>
+                <p>系统提示词描述职责与边界；关键词和示例帮助 Router 理解什么时候该找它。</p>
+              </div>
             </div>
-          </fieldset>
 
-          <fieldset className="rounded border p-3">
-            <legend className="px-1 text-xs font-medium">方法论（常驻注入 prompt）</legend>
-            <div className="max-h-48 space-y-1 overflow-auto text-xs">
-              {methodologies.map((m) => (
-                <label key={m.id} className="flex items-start gap-1.5" title={m.description}>
-                  <input
-                    type="checkbox"
-                    checked={selectedMethods.includes(m.id)}
-                    onChange={() => toggle(selectedMethods, setSelectedMethods, m.id)}
-                  />
-                  <span>{m.name}</span>
-                </label>
-              ))}
+            <div className="v-field-group">
+              <label className="v-field-label" htmlFor="agent-system-prompt">
+                systemPrompt <span className="v-field-hint is-inline">Prompt Agent 的人设 / 职责</span>
+              </label>
+              <textarea
+                id="agent-system-prompt"
+                value={systemPrompt}
+                onChange={(e) => setSystemPrompt(e.target.value)}
+                rows={6}
+                maxLength={30000}
+                disabled={isEngine}
+                placeholder="写清楚这个 Prompt Agent 的人设、职责、工作顺序与边界…"
+                className="v-textarea is-mono v-prompt-area"
+              />
             </div>
-          </fieldset>
-        </div>
-      </div>
 
-      {error && <p className="rounded bg-red-50 px-2 py-1 text-xs text-red-700">{error}</p>}
+            <div className="v-field-grid">
+              <div className="v-field-group">
+                <label className="v-field-label" htmlFor="agent-keywords">keywords <span className="v-field-hint is-inline">规则路由，每行一个</span></label>
+                <textarea
+                  id="agent-keywords"
+                  value={keywords}
+                  onChange={(e) => setKeywords(e.target.value)}
+                  rows={4}
+                  maxLength={4000}
+                  placeholder={'报表\n汇总\n设计师'}
+                  className="v-textarea v-lines-area"
+                />
+              </div>
+              <div className="v-field-group">
+                <label className="v-field-label" htmlFor="agent-examples">examples <span className="v-field-hint is-inline">embedding / LLM 路由用，每行一条</span></label>
+                <textarea
+                  id="agent-examples"
+                  value={examples}
+                  onChange={(e) => setExamples(e.target.value)}
+                  rows={4}
+                  maxLength={8000}
+                  placeholder={'帮我设计一份季度报表\n把数据整理成可下载的表格'}
+                  className="v-textarea v-lines-area"
+                />
+              </div>
+            </div>
+          </div>
 
-      <div className="flex items-center gap-2">
-        <button
-          type="submit"
-          disabled={busy}
-          className="rounded bg-zinc-900 px-3 py-1.5 text-sm text-white disabled:opacity-40"
-        >
-          {busy ? '保存中…' : mode === 'new' ? '创建 Agent' : '保存'}
-        </button>
-        <button
-          type="button"
-          onClick={() => router.push('/admin/agents')}
-          className="rounded border px-3 py-1.5 text-sm"
-        >
-          取消
-        </button>
-        {mode === 'edit' && (
-          <button
-            type="button"
-            onClick={remove}
-            className="ml-auto rounded border border-red-200 px-3 py-1.5 text-sm text-red-600"
-          >
-            删除
-          </button>
-        )}
+          <div className="v-form-section">
+            <div className="v-form-section-head">
+              <span className="v-section-num">03</span>
+              <div>
+                <h2>决定它能调用什么</h2>
+                <p>只勾选这个角色确实需要的工具与知识，范围越清楚，行为越稳定。</p>
+              </div>
+            </div>
+
+            <div className={`grid gap-4 ${isEngine ? 'pointer-events-none opacity-50' : ''}`}>
+              <fieldset className="v-fieldset">
+                <legend>Tools · {selectedTools.length} / {tools.length} <span>绑定 ToolSpec id，运行时按本次 RunContext 实例化</span></legend>
+                <div className="v-check-grid">
+                  {tools.map((t) => (
+                    <label key={t.id} className="v-check-tile" title={t.description}>
+                      <input
+                        type="checkbox"
+                        checked={selectedTools.includes(t.id)}
+                        onChange={() => toggle(selectedTools, setSelectedTools, t.id)}
+                      />
+                      <span className="v-check-box" aria-hidden="true"><Check size={10} /></span>
+                      <span className="v-check-copy">
+                        <b title={t.id}>{t.id}</b>
+                        <small title={t.description}>{t.requires.join(', ') || t.description}</small>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <div className="v-field-grid">
+                <fieldset className="v-fieldset">
+                  <legend>Skills · {selectedSkills.length} <span>渐进披露：清单进 prompt，按需 read_skill</span></legend>
+                  <div className="v-check-grid is-skills">
+                    {skills.map((s, i) => (
+                      <label key={`${s.name}-${i}`} className="v-check-tile" title={s.description}>
+                        <input
+                          type="checkbox"
+                          checked={selectedSkills.includes(s.name)}
+                          onChange={() => toggle(selectedSkills, setSelectedSkills, s.name)}
+                        />
+                        <span className="v-check-box" aria-hidden="true"><Check size={10} /></span>
+                        <span className="v-check-copy">
+                          <b title={s.name}>{s.name}</b>
+                          <small title={s.description}>{s.description}</small>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <fieldset className="v-fieldset">
+                  <legend>方法论 · {selectedMethods.length} <span>常驻注入 prompt</span></legend>
+                  <div className="v-check-grid is-skills">
+                    {methodologies.map((m, i) => (
+                      <label key={`${m.id}-${i}`} className="v-check-tile" title={m.description}>
+                        <input
+                          type="checkbox"
+                          checked={selectedMethods.includes(m.id)}
+                          onChange={() => toggle(selectedMethods, setSelectedMethods, m.id)}
+                        />
+                        <span className="v-check-box" aria-hidden="true"><Check size={10} /></span>
+                        <span className="v-check-copy">
+                          <b title={m.name}>{m.name}</b>
+                          <small title={m.description}>{m.description}</small>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              </div>
+            </div>
+          </div>
+
+          {error && <p className="v-form-error" role="alert">{error}</p>}
+        </section>
+
+        <aside className="v-form-sticky">
+          <div className="v-summary-card">
+            <div className="v-eyebrow">LIVE PREVIEW / 实时摘要</div>
+            <h3>{name.trim() || (mode === 'new' ? '未命名 Agent' : '未命名')}</h3>
+            <p className="v-summary-sub">
+              {description.trim() || '填写职责与描述后，这里会实时预览角色的摘要。'}
+            </p>
+            <div className="v-summary-rule" />
+            <div className="v-summary-kv">
+              <span>状态</span>
+              <b>{status === 'active' ? '运行中 · 参与路由' : '已停用 · 不参与路由'}</b>
+            </div>
+            <div className="v-summary-kv">
+              <span>引擎</span>
+              <b className="v-mono" title={c.engine ? `engine: ${c.engine}` : 'prompt-agent'}>
+                {c.engine ? c.engine : 'prompt-agent'}
+              </b>
+            </div>
+            <div className="v-summary-kv"><span>Tools</span><b>{selectedTools.length} 项已绑定</b></div>
+            <div className="v-summary-kv"><span>Skills</span><b>{selectedSkills.length} 项已绑定</b></div>
+            <div className="v-summary-kv"><span>方法论</span><b>{selectedMethods.length} 项已绑定</b></div>
+            <div className="v-summary-kv"><span>版本</span><b>v{initial?.version ?? 1}</b></div>
+            <div className="v-summary-actions">
+              <button type="submit" disabled={busy} className="v-btn v-btn-primary">
+                <Save size={14} />
+                {busy ? '保存中…' : mode === 'new' ? '创建 Agent' : '保存修改'}
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push('/admin/agents')}
+                className="v-btn v-btn-ghost"
+              >
+                取消
+              </button>
+            </div>
+            {mode === 'edit' && (
+              <button
+                type="button"
+                onClick={remove}
+                disabled={busy}
+                className="v-btn v-btn-danger v-summary-delete"
+                title="删除这个 Agent（需要确认）"
+              >
+                <Trash2 size={12} />
+                删除这个 Agent
+              </button>
+            )}
+          </div>
+
+          <div className="v-checklist-card">
+            <div className="v-card-label">
+              <Check size={12} aria-hidden="true" />
+              READY CHECK / 发布前检查
+            </div>
+            {checklist.map((item, i) => (
+              <div key={i} className={`v-checklist-item ${item.ok ? 'is-ok' : 'is-pending'}`}>
+                {item.ok ? <Check size={12} aria-hidden="true" /> : <Info size={12} aria-hidden="true" />}
+                <span>{item.text}</span>
+              </div>
+            ))}
+            {isEngine && (
+              <div className="v-checklist-item is-ok">
+                <Info size={12} aria-hidden="true" />
+                <span>内置引擎：prompt / tools 字段只读，不会生效</span>
+              </div>
+            )}
+          </div>
+        </aside>
       </div>
     </form>
   );

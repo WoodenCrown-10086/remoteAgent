@@ -14,13 +14,19 @@ import type { MessageCardItem } from '@/components/chat/message-card';
 import type { ToolCallCardProps } from '@/components/chat/tool-call-card';
 import AgentStatusBar, { AgentStatus, AgentPhase, PHASE_LABEL } from '@/components/agent-status-bar';
 import ArtifactView, { type ArtifactRecord } from '@/components/artifact-view';
+import PrismVeilArt from '@/components/prism-veil-art';
 import { apiFetch } from '@/lib/api';
-import { Badge } from '@/components/ui/badge';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Progress } from '@/components/ui/progress';
-import { Button } from '@/components/ui/button';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { CheckCircle2, Loader2, Bot, ChevronDown, Activity, X, MessageCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  CheckCircle2,
+  ChevronDown,
+  Info,
+  Loader2,
+  Menu,
+  MessageCircle,
+  X,
+} from 'lucide-react';
 
 // ── 类型 ──
 
@@ -128,6 +134,50 @@ const ROLE_TO_PHASE: Record<string, string> = {
   evaluator: 'evaluating',
 };
 
+const STARTER_PROMPTS = [
+  '把这份季度销售数据整理成可下载的表格，并核对汇总数值',
+  '帮我写一个简单的待办清单页面，可以添加、勾选完成和删除',
+  '在沙箱里写一个 flatten 函数，并用 vitest 补充单测',
+];
+
+const PANEL_META: Record<
+  PanelKey,
+  { eyebrow: string; title: string; lede: string; dark?: boolean }
+> = {
+  sandbox: {
+    eyebrow: 'INSPECTOR / SANDBOX',
+    title: '运行沙箱',
+    lede: '文件、实时预览与运行环境，都在这块玻璃里。',
+  },
+  logs: {
+    eyebrow: 'INSPECTOR / OBSERVABILITY',
+    title: '运行日志',
+    lede: '模型事件与系统消息，按发生顺序汇入同一条时间线。',
+    dark: true,
+  },
+  terminal: {
+    eyebrow: 'INSPECTOR / TERMINAL',
+    title: '终端',
+    lede: 'Agent 在沙箱中执行过的命令与输出，保留现场。',
+    dark: true,
+  },
+  apikey: {
+    eyebrow: 'INSPECTOR / CONNECTIONS',
+    title: '连接与密钥',
+    lede: '配置模型、沙箱与 QQ 通知。密钥只保存在当前浏览器，不写入项目。',
+  },
+  skills: {
+    eyebrow: 'INSPECTOR / SKILLS',
+    title: '技能书架',
+    lede: '开发规范与自定义 Skill；只在合适的时候，被 Agent 按需读取。',
+  },
+  interview: {
+    eyebrow: 'INSPECTOR / INTERVIEW',
+    title: '面试提醒',
+    lede: '把面试安排，在关键时间点带回 QQ。',
+  },
+};
+
 /** phase 状态丢失（比如刷新页面）时，从正在运行的子 Agent 推断当前阶段 */
 function inferPhaseFromAgents(agents: AgentStatus[]): AgentPhase | null {
   const running = agents.find((a) => a.status === 'running');
@@ -165,7 +215,9 @@ export default function AgentApp() {
 
   // ── 会话状态（首渲染与 SSR 一致，挂载后从 localStorage 恢复） ──
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches,
+  );
   const [historyLoading, setHistoryLoading] = useState(false);
   const [sidebarRefreshKey, setSidebarRefreshKey] = useState(0);
   const [agentStatuses, setAgentStatuses] = useState<AgentStatus[]>([]);
@@ -723,6 +775,9 @@ export default function AgentApp() {
   }, [activity, toToolCardProps]);
 
   // ── Virtuoso 数据列表 ──
+  // 用户中止后 taskStatus 归零但 phase 停留在 running：这是被中断的轮次，不展示完成分隔。
+  const interruptedRun =
+    !loading && taskStatus === null && phase?.status === 'running' && bubbles.length > 0;
   const virtuosoData = useMemo<VirtuosoItem[]>(() => {
     const items: VirtuosoItem[] = bubbles.map((b, i) => ({
       type: 'bubble' as const,
@@ -730,9 +785,9 @@ export default function AgentApp() {
       bubbleIndex: i,
     }));
     if (loading || taskStatus === 'running') items.push({ type: 'loading' });
-    else if (bubbles.length > 0) items.push({ type: 'done' });
+    else if (bubbles.length > 0 && !interruptedRun) items.push({ type: 'done' });
     return items;
-  }, [bubbles, loading, taskStatus]);
+  }, [bubbles, loading, taskStatus, interruptedRun]);
 
   // ── 初始高度估算（与 virtuosoData 同序；消除测量滞后导致的滚动白屏） ──
   const heightEstimates = useMemo(
@@ -1077,6 +1132,7 @@ export default function AgentApp() {
   const stopAgent = () => {
     abortRef.current?.abort();
     setLoading(false);
+    setTaskStatus(null);
     addLog('⏹ 用户中止', 'info');
   };
 
@@ -1088,14 +1144,15 @@ export default function AgentApp() {
     (_index: number, item: VirtuosoItem) => {
       if (item.type === 'loading') {
         return (
-          <div className="flex gap-2 justify-start px-3 py-2">
-            <div className="shrink-0 w-7 h-7 rounded-full bg-gradient-to-br from-blue-400 to-purple-500 flex items-center justify-center">
-              <Bot size={14} className="text-white" />
-            </div>
-            <div className="bg-gray-100 rounded-2xl rounded-bl-md px-3.5 py-2.5">
-              <div className="flex items-center gap-2 text-xs text-blue-500">
-                <Loader2 size={12} className="animate-spin" />
-                执行中...
+          <div className="v-msg-wrap">
+            <div className="v-thread-loader" aria-live="polite">
+              <span className="v-agent-seal" aria-hidden="true">P</span>
+              <div className="v-thread-loader-box">
+                <div className="v-thread-loader-line">
+                  <Loader2 size={12} aria-hidden="true" />
+                  执行中…
+                </div>
+                <div className="v-thread-loader-bar" aria-hidden="true" />
               </div>
             </div>
           </div>
@@ -1104,13 +1161,11 @@ export default function AgentApp() {
 
       if (item.type === 'done') {
         return (
-          <div className="flex items-center gap-2 pt-1 pb-2 px-3">
-            <div className="flex-1 h-px bg-green-200" />
-            <span className="text-xs text-green-600 font-medium flex items-center gap-1">
-              <CheckCircle2 size={12} />
-              完成
+          <div className="v-thread-done">
+            <span>
+              <CheckCircle2 size={12} aria-hidden="true" />
+              本轮完成
             </span>
-            <div className="flex-1 h-px bg-green-200" />
           </div>
         );
       }
@@ -1118,7 +1173,7 @@ export default function AgentApp() {
       // type === 'bubble'
       const bubble = item.bubble!;
       return (
-        <div className="px-3 py-1">
+        <div className="v-msg-wrap">
           <MessageCard role={bubble.role} items={bubble.items} time={bubble.time} />
         </div>
       );
@@ -1126,29 +1181,112 @@ export default function AgentApp() {
     [],
   );
 
-  return (
-    <main className="flex h-screen flex-col bg-background">
-      {/* 顶部栏 */}
-      <header className="flex shrink-0 items-center gap-3 border-b bg-white px-4 py-2">
-        <span className="text-sm font-bold tracking-tight text-foreground">
-          Coding Agent
-        </span>
-        {sandboxId ? (
-          <Badge variant="secondary" className="gap-1.5 font-mono">
-            <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
-            {sandboxId.slice(0, 12)}...
-          </Badge>
-        ) : (
-          <Badge variant="outline" className="text-muted-foreground">
-            无沙箱
-          </Badge>
-        )}
-        <span className="text-xs text-muted-foreground">{sandboxStatus}</span>
-      </header>
 
-      {/* 主体 */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* 会话侧栏 */}
+  const isRunningTask = loading || taskStatus === 'running';
+  const isFailedTask = !isRunningTask && taskStatus === 'failed';
+  const isCompletedTask = !isRunningTask && taskStatus === 'completed';
+  const isInterruptedTask = interruptedRun && !isCompletedTask && !isFailedTask;
+  const modeLocked = loading || taskStatus === 'running';
+  // phase 与 taskStatus 可能来自不同刷新时刻；这里只做展示层的收口，不改写任何状态。
+  const displayPhase = isCompletedTask
+    ? { phase: 'done', status: 'passed' as const, detail: phase?.detail }
+    : isRunningTask
+      // 新一轮运行开始而 taskStatus 还停留在上一轮时，不沿用上一轮的完成阶段。
+      ? phase && phase.phase !== 'done' && phase.phase !== 'error'
+        ? phase
+        : inferPhaseFromAgents(agentStatuses)
+      : isInterruptedTask
+      ? { ...phase!, status: 'running' as const }
+      : isFailedTask && phase && phase.status !== 'failed'
+        ? { ...phase, status: 'failed' as const }
+        : phase ?? inferPhaseFromAgents(agentStatuses);
+
+  // 纯展示推导：标题取第一条用户任务的第一行；不写回会话/数据库。
+  const firstUserTask = bubbles
+    .find((b) => b.role === 'user')
+    ?.items.find((item) => item.type === 'text')
+    ?.content?.replace(/\s+/g, ' ')
+    .trim();
+  const fullConversationTitle = firstUserTask || (sessionId ? '当前会话' : '新会话');
+  const conversationTitle =
+    fullConversationTitle.length > 28
+      ? `${fullConversationTitle.slice(0, 28)}…`
+      : fullConversationTitle;
+  const hasConversation =
+    bubbles.length > 0 ||
+    historyLoading ||
+    isRunningTask ||
+    isFailedTask ||
+    isCompletedTask ||
+    Boolean(summary);
+  const inspectorMeta = activePanel ? PANEL_META[activePanel] : PANEL_META.sandbox;
+  const inspectorDark = activePanel === 'logs' || activePanel === 'terminal';
+  const runEyebrowClass = `v-eyebrow v-run-eyebrow${
+    isFailedTask ? ' is-fail' : ''
+  }${!isRunningTask && !isFailedTask && !isCompletedTask && summary ? ' is-warn' : ''}`;
+  const runEyebrowText = isRunningTask
+    ? 'SESSION · 正在运行'
+    : isFailedTask
+      ? 'SESSION · 执行未通过'
+      : isCompletedTask
+        ? 'SESSION · 已完成'
+        : isInterruptedTask
+          ? 'SESSION · 已中止'
+          : 'SESSION · 会话记录';
+  const runMeta = isRunningTask ? (
+    <span className="v-run-meta" title={summary || undefined}>
+      <i className="v-meta-signal" aria-hidden="true" />
+      <span>正在运行</span>
+      <span>·</span>
+      <span>{phase ? PHASE_LABEL[phase.phase] || phase.phase : '准备中'}</span>
+      {currentStep != null && <span className="v-mono">第 {currentStep} 步</span>}
+    </span>
+  ) : isFailedTask ? (
+    <span className="v-run-meta is-fail" title={summary || undefined}>
+      <AlertTriangle size={13} aria-hidden="true" />
+      <span>{summary || '任务未通过'}</span>
+    </span>
+  ) : isCompletedTask ? (
+    <span className="v-run-meta is-ok" title={summary || undefined}>
+      <CheckCircle2 size={13} aria-hidden="true" />
+      <span>{summary || '任务已完成'}</span>
+    </span>
+  ) : isInterruptedTask ? (
+    <span className="v-run-meta" title="任务已停止；已生成的记录与交付物仍然保留">
+      <Info size={13} aria-hidden="true" />
+      <span>已中止 · 可继续</span>
+    </span>
+  ) : summary ? (
+    <span className="v-run-meta" title={summary}>{summary}</span>
+  ) : (
+    <span className="v-run-meta">等待下一步</span>
+  );
+
+  const chatInput = (
+    <ChatInput
+      value={prompt}
+      loading={loading || taskStatus === 'running'}
+      summary={summary}
+      onChange={setPrompt}
+      onSend={callApi}
+      onStop={stopAgent}
+    />
+  );
+
+  return (
+    <main className={`v-app${activePanel ? ' has-inspector' : ''}`}>
+      <div className="v-atmosphere" aria-hidden="true">
+        <span className="v-atmo-orb v-orb-cyan" />
+        <span className="v-atmo-orb v-orb-amethyst" />
+        <span className="v-atmo-orb v-orb-petal" />
+        <span className="v-atmo-orb v-orb-almond" />
+        <span className="v-atmo-silk v-silk-a" />
+        <span className="v-atmo-silk v-silk-b" />
+        <span className="v-atmo-silk v-silk-c" />
+        <span className="v-atmo-grain" />
+      </div>
+
+      <div className="v-shell">
         <SessionSidebar
           currentSessionId={sessionId}
           onSelect={handleSessionSelect}
@@ -1157,346 +1295,372 @@ export default function AgentApp() {
           collapsed={sidebarCollapsed}
           onToggle={() => setSidebarCollapsed((v) => !v)}
           refreshKey={sidebarRefreshKey}
+          sandboxId={sandboxId}
         />
 
-        {/* 聊天区（flex-1，右侧面板展开时被压缩） */}
-        <div className="relative flex min-w-0 flex-1 flex-col">
-          {/* Chat Header — 模仿 Coze Agent Studio */}
-          <div className="flex shrink-0 items-center gap-3 border-b bg-white px-4 py-3">
-            <Avatar size="lg">
-              <AvatarFallback className="bg-gradient-to-br from-blue-500 to-indigo-600 text-white">
-                <Bot size={18} />
-              </AvatarFallback>
-            </Avatar>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-foreground">
-                  Coding Agent
-                </span>
-                <Badge
-                  variant={sandboxId ? 'default' : 'outline'}
-                  className="gap-1"
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      sandboxId ? 'bg-green-400' : 'bg-gray-400'
-                    }`}
-                  />
-                  {sandboxId ? '在线' : '离线'}
-                </Badge>
-              </div>
-              <p className="truncate text-xs text-muted-foreground">
-                {loading || taskStatus === 'running'
-                  ? `执行中${phase ? ` · ${PHASE_LABEL[phase.phase] || phase.phase}` : ''}${currentStep ? ` · 第 ${currentStep} 步` : '...'}`
-                  : taskStatus === 'failed'
-                    ? '任务失败'
-                    : taskStatus === 'aborted'
-                      ? '任务已中止'
-                      : taskStatus === 'completed'
-                        ? '任务已完成'
-                        : sandboxStatus || '等待任务输入'}
-              </p>
+        <section className={`v-workspace${activePanel ? ' has-inspector' : ''}`}>
+          <header className="v-topline">
+            <button
+              type="button"
+              className="v-mobile-sessions"
+              onClick={() => setSidebarCollapsed(false)}
+              aria-label="打开会话列表"
+              title="打开会话列表"
+            >
+              <Menu size={14} />
+              会话
+            </button>
+            <div className="pv-topbrand">
+              <span className="pv-brandmark" aria-hidden="true">P</span>
+              <span className="pv-brandcopy">
+                <strong>Coding Agent</strong>
+                <small>PRISM VEIL / GLASS WORKSPACE</small>
+              </span>
             </div>
-            <div className="ml-auto flex items-center gap-3">
-              {(loading || taskStatus === 'running') && (
-                <div className="flex w-36 items-center gap-2">
-                  <Activity size={14} className="animate-pulse text-blue-500" />
-                  <Progress value={65} className="h-1.5 flex-1" />
-                </div>
-              )}
-              {/* 执行模式切换：快速 / 完整（任务开始时生效，运行中禁用） */}
+            <div className="pv-topstatus">
+              <i aria-hidden="true" />
+              {sandboxId ? '沙箱在线 · 正在工作' : '沙箱在线 · 等待任务'}
+            </div>
+            <div className="pv-topspacer" aria-hidden="true" />
+            <div className="v-top-actions">
               <div
-                className="flex shrink-0 items-center rounded-md border bg-muted/50 p-0.5 text-xs"
+                className={`v-mode-switch${modeLocked ? ' is-disabled' : ''}`}
                 title="快速：跳过 planner 共识 / reviewer / evaluator（更快）；完整：走完整评审流程。任务开始时生效。"
                 role="group"
                 aria-label="执行模式"
               >
+                <span className="v-mode-label">MODE</span>
                 {(['fast', 'full'] as const).map((m) => (
                   <button
                     key={m}
                     type="button"
-                    disabled={loading || taskStatus === 'running'}
+                    disabled={modeLocked}
                     aria-pressed={agentMode === m}
                     onClick={() => setAgentMode(m)}
-                    className={`rounded px-2 py-1 transition-colors disabled:opacity-50 ${
-                      agentMode === m
-                        ? 'bg-background font-medium text-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
+                    className={agentMode === m ? 'is-active' : ''}
                   >
                     {m === 'fast' ? '快速' : '完整'}
                   </button>
                 ))}
               </div>
+              <a className="v-admin-link" href="/admin" title="Agent Platform 管理台">
+                管理台 <ArrowUpRight size={13} />
+              </a>
+              <span
+                className="v-top-avatar"
+                title={sandboxStatus ? `运行环境：${sandboxStatus}` : '本地工作区'}
+                aria-hidden="true"
+              >
+                P
+              </span>
             </div>
-          </div>
+          </header>
 
-          {/* 子 Agent 状态 */}
-          <AgentStatusBar agents={agentStatuses} phase={phase ?? inferPhaseFromAgents(agentStatuses)} />
+          <div className="v-stage">
+            {hasConversation ? (
+              <>
+                <div className="v-run-inner">
+                  <header className="v-run-head">
+                    <div className="v-run-title-wrap">
+                      <div className={runEyebrowClass}>{runEyebrowText}</div>
+                      <h1 className="v-run-title" title={fullConversationTitle}>{conversationTitle}</h1>
+                    </div>
+                    {runMeta}
+                  </header>
 
-          {/* 聊天消息区 */}
-          <div className="min-h-0 flex-1">
-            {historyLoading ? (
-              <div className="flex h-full items-center justify-center">
-                <Loader2 size={24} className="animate-spin text-gray-400" />
-              </div>
-            ) : virtuosoData.length === 0 ? (
-              <div className="flex h-full items-center justify-center">
-                <p className="text-sm italic text-gray-300">
-                  {loading ? (
-                    <span className="flex items-center gap-2">
-                      <Loader2 size={16} className="animate-spin" />
-                      Agent 思考中...
-                    </span>
-                  ) : (
-                    '输入任务后点击发送'
+                  <AgentStatusBar
+                    agents={agentStatuses}
+                    phase={displayPhase}
+                    interrupted={isInterruptedTask}
+                  />
+
+                  <div className="v-thread-area">
+                    {historyLoading ? (
+                      <div className="v-thread-empty">
+                        <div className="v-thread-empty-card">
+                          <div className="v-eyebrow">LOADING / 会话记录</div>
+                          <strong>正在翻回这页工作稿…</strong>
+                          <p>历史消息、工具调用与交付物正在按顺序回到原位。</p>
+                        </div>
+                      </div>
+                    ) : virtuosoData.length === 0 ? (
+                      <div className="v-thread-empty">
+                        <div className="v-thread-empty-card">
+                          <div className="v-eyebrow">READY / 等待输入</div>
+                          <strong>{isRunningTask ? 'Agent 思考中…' : '这页还空着。'}</strong>
+                          <p>在下方输入任务并发送，你的任务会作为一张深绯便笺出现在这里，随后是工作线、工具台账与交付物。</p>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <Virtuoso
+                          ref={virtuosoRef}
+                          data={virtuosoData}
+                          itemContent={renderVirtuosoItem}
+                          heightEstimates={heightEstimates}
+                          increaseViewportBy={{ top: 200, bottom: 250 }}
+                          minOverscanItemCount={{ top: 5, bottom: 10 }}
+                          skipAnimationFrameInResizeObserver
+                          scrollSeekConfiguration={{
+                            enter: (velocity) => Math.abs(velocity) > 600,
+                            exit: (velocity) => Math.abs(velocity) < 150,
+                          }}
+                          components={{
+                            Header: OlderLoader,
+                            ScrollSeekPlaceholder: ({ height }) => (
+                              <div style={{ height: height ?? 80 }} />
+                            ),
+                          }}
+                          firstItemIndex={firstItemIndex || 0}
+                          computeItemKey={(index, item) => {
+                            if (item.type === 'bubble' && item.bubble !== undefined) {
+                              return item.bubbleIndex ?? index;
+                            }
+                            if (item.type === 'loading') return 'x-loading';
+                            return 'x-done';
+                          }}
+                          initialTopMostItemIndex={
+                            firstItemIndex > 0 && bubbles.length > 0
+                              ? { index: 'LAST', align: 'end' }
+                              : undefined
+                          }
+                          rangeChanged={({ startIndex }) => {
+                            if (firstItemIndex > 0 && startIndex - firstItemIndex <= 30) {
+                              loadOlder();
+                            }
+                          }}
+                          followOutput="auto"
+                          atBottomThreshold={120}
+                          atBottomStateChange={(isAtBottom) => setAtBottom(isAtBottom)}
+                          className="h-full v-virtuoso"
+                        />
+                        {!atBottom && (
+                          <button
+                            type="button"
+                            className="v-scroll-btn"
+                            onClick={() => scrollToBottom()}
+                            title="回到底部"
+                            aria-label="回到底部"
+                          >
+                            <ChevronDown size={17} />
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="v-bottom-dock">
+                  {artifacts.length > 0 && (
+                    <section className="v-artifacts-panel" aria-label="结构化交付物">
+                      <div className="v-artifacts-head">
+                        <span className="v-eyebrow">DELIVERABLES / 交付物</span>
+                        <span className="v-count">{String(artifacts.length).padStart(2, '0')}</span>
+                      </div>
+                      <ArtifactView
+                        artifacts={artifacts}
+                        onSubmit={(text) => {
+                          if (!(loading || taskStatus === 'running')) callApi(false, text);
+                        }}
+                      />
+                    </section>
                   )}
-                </p>
-              </div>
+                  {chatInput}
+                </div>
+              </>
             ) : (
-              <div className={`relative h-full ${listVisible ? '' : 'opacity-0'}`}>
-                <Virtuoso
-                  ref={virtuosoRef}
-                  data={virtuosoData}
-                  itemContent={renderVirtuosoItem}
-                  heightEstimates={heightEstimates}
-                  increaseViewportBy={{ top: 200, bottom: 250 }}
-                  minOverscanItemCount={{ top: 5, bottom: 10 }}
-                  skipAnimationFrameInResizeObserver
-                  scrollSeekConfiguration={{
-                    enter: (velocity) => Math.abs(velocity) > 600,
-                    exit: (velocity) => Math.abs(velocity) < 150,
-                  }}
-                  components={{
-                    Header: OlderLoader,
-                    ScrollSeekPlaceholder: ({ height }) => (
-                      <div style={{ height: height ?? 80 }} />
-                    ),
-                  }}
-                  firstItemIndex={firstItemIndex || 0}
-                  computeItemKey={(index, item) => {
-                    // 显式稳定 key，避免 firstItemIndex 为 undefined 时产生 NaN key
-                    if (item.type === 'bubble' && item.bubble !== undefined) {
-                      return item.bubbleIndex ?? index;
-                    }
-                    if (item.type === 'loading') return 'x-loading';
-                    return 'x-done';
-                  }}
-                  initialTopMostItemIndex={
-                    firstItemIndex > 0 && bubbles.length > 0
-                      ? { index: 'LAST', align: 'end' }
-                      : undefined
-                  }
-                  rangeChanged={({ startIndex }) => {
-                    // startIndex 为虚拟索引；距已加载顶部（firstItemIndex）30 条内时预加载更早消息
-                    if (firstItemIndex > 0 && startIndex - firstItemIndex <= 30) {
-                      loadOlder();
-                    }
-                  }}
-                  followOutput="auto"
-                  atBottomThreshold={120}
-                  atBottomStateChange={(isAtBottom) => setAtBottom(isAtBottom)}
-                  className="h-full"
-                />
-                {!atBottom && (
-                  <Button
-                    variant="default"
-                    size="icon"
-                    onClick={() => scrollToBottom()}
-                    className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full shadow-lg"
-                    title="回到底部"
-                  >
-                    <ChevronDown size={18} />
-                  </Button>
-                )}
+              <div className="v-empty-scene">
+                <div className="v-bloom-stage" aria-hidden="true">
+                  <span className="v-bloom-halo is-teal" />
+                  <span className="v-bloom-halo is-plum" />
+                  <span className="v-bloom-halo is-warm" />
+                  <PrismVeilArt idPrefix="home" />
+                  <div className="v-bloom-caption">NEUTRAL PRISM · 等待第一束光</div>
+                </div>
+                <div className="v-empty-copy">
+                  <div className="v-eyebrow">NEW SESSION / 新会话</div>
+                  <h1>
+                    从一个念头，
+                    <br />
+                    到一件<span className="is-soft">完成的作品</span>。
+                  </h1>
+                  <p className="v-empty-lede">
+                    描述目标，Coding Agent 会规划、编码、验证，<br />并把每一步留在同一条清晰的工作线上。
+                  </p>
+                  <div className="pv-starter-label">START WITH A SPARK</div>
+                  <div className="pv-starters">
+                    {['修复一个项目问题', '整理一份数据报表', '生成可预览页面'].map((label, i) => (
+                      <button key={label} type="button" className="pv-starter" onClick={() => setPrompt(STARTER_PROMPTS[i] || label)}>
+                        <i aria-hidden="true" />{label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="pv-empty-micro">规划&nbsp; →&nbsp; 执行&nbsp; →&nbsp; 验证&nbsp; →&nbsp; 交付</p>
+                  <p className="pv-empty-micro is-copy">所有过程与交付物都留在当前会话</p>
+                </div>
+                {chatInput}
               </div>
             )}
           </div>
 
-          {/* 结构化交付物（表格 / 表单 / …）：publish_artifact 发布 → ArtifactView 渲染 */}
-          {artifacts.length > 0 && (
-            <div className="max-h-[38vh] shrink-0 overflow-y-auto border-t bg-muted/20 px-3 py-2">
-              <div className="mb-1 flex items-center gap-2 text-[11px] font-medium text-muted-foreground">
-                <span>📦 交付物</span>
-                <span className="font-normal">{artifacts.length}</span>
-              </div>
-              <ArtifactView
-                artifacts={artifacts}
-                onSubmit={(text) => {
-                  if (!(loading || taskStatus === 'running')) callApi(false, text);
-                }}
-              />
-            </div>
-          )}
-
-          {/* 输入区（独立 memo 组件，打字不重渲染巨型树） */}
-          <ChatInput
-            value={prompt}
-            loading={loading || taskStatus === 'running'}
-            summary={summary}
-            onChange={setPrompt}
-            onSend={callApi}
-            onStop={stopAgent}
-          />
-
-        </div>
-
-          {/* 右侧功能面板（挤压式：压缩聊天区宽度，保留右侧状态栏） */}
-          <div
-            className={`overflow-hidden border-l bg-white transition-[width] duration-200 ease-in-out ${
-              activePanel ? 'w-[min(42%,520px)]' : 'w-0'
-            }`}
+          <aside
+            className={`v-inspector${activePanel ? ' is-open' : ''}${inspectorDark ? ' is-dark' : ''}`}
+            aria-label={activePanel ? inspectorMeta.title : '检查器'}
+            aria-hidden={!activePanel}
           >
-            <div className="flex h-full w-full min-w-[320px] flex-col">
-              {/* 面板头部 */}
-              <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
-                <span className="text-sm font-medium text-foreground">
-                  {activePanel === 'sandbox'
-                    ? '沙箱'
-                    : activePanel === 'logs'
-                      ? '日志'
-                      : activePanel === 'terminal'
-                        ? '终端'
-                        : activePanel === 'skills'
-                          ? 'Skills'
-                          : activePanel === 'interview'
-                            ? '面试提醒'
-                            : 'API 设置'}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  再次点击右侧按钮收起
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="ml-auto"
-                  onClick={() => setActivePanel(null)}
-                  title="收起"
-                >
-                  <X size={14} />
-                </Button>
+            <header className="v-inspector-head">
+              <div>
+                <div className="v-eyebrow">{inspectorMeta.eyebrow}</div>
+                <h2 className="v-inspector-title">{inspectorMeta.title}</h2>
+                <p className="v-inspector-lede">{inspectorMeta.lede}</p>
+              </div>
+              <button
+                type="button"
+                className="v-icon-btn v-inspector-close"
+                onClick={() => setActivePanel(null)}
+                aria-label="收起检查器"
+                title="收起检查器"
+              >
+                <X size={16} />
+              </button>
+            </header>
+            <div className="v-inspector-body">
+              <div className={`v-ins-panel${activePanel === 'sandbox' ? ' is-active' : ''}`}>
+                <SandboxPanel
+                  sandboxId={sandboxId}
+                  terminalLines={terminalLines}
+                  onSandboxExpired={() => {
+                    setSandboxId(null);
+                    setSandboxStatus('沙箱已过期');
+                    addLog('⏳ 沙箱已过期被回收，请重新发送任务', 'error');
+                  }}
+                />
               </div>
 
-              {/* 面板内容（常驻挂载保留状态，hidden 切换） */}
-              <div className="min-h-0 flex-1">
-                <div className={activePanel === 'sandbox' ? 'h-full' : 'hidden'}>
-                  <SandboxPanel
-                    sandboxId={sandboxId}
-                    terminalLines={terminalLines}
-                    onSandboxExpired={() => {
-                      setSandboxId(null);
-                      setSandboxStatus('沙箱已过期');
-                      addLog('⏳ 沙箱已过期被回收，请重新发送任务', 'error');
-                    }}
-                  />
-                </div>
-                <div className={activePanel === 'logs' ? 'h-full' : 'hidden'}>
-                  <LogPanel modelLogs={logs} />
-                </div>
-                <div
-                  className={
-                    activePanel === 'terminal'
-                      ? 'flex h-full flex-col bg-gray-900 text-gray-200'
-                      : 'hidden'
-                  }
-                >
-                  <div className="flex shrink-0 items-center gap-2 border-b border-gray-700 px-3 py-2 text-xs font-semibold text-gray-400">
-                    <Activity size={12} />
-                    终端输出
-                    <span className="ml-auto font-normal">
-                      {terminalLines.length} 条
+              <div className={`v-ins-panel${activePanel === 'logs' ? ' is-active' : ''}`}>
+                <LogPanel modelLogs={logs} />
+              </div>
+
+              <div className={`v-ins-panel v-terminal-only${activePanel === 'terminal' ? ' is-active' : ''}`}>
+                <div className="v-terminal-pane">
+                  <div className="v-terminal-top">
+                    <i />
+                    <i />
+                    <i />
+                    <span className="v-terminal-label">
+                      zsh{sandboxId ? ` — ${sandboxId.slice(0, 12)}` : ' — no sandbox'}
                     </span>
+                    <span className="v-terminal-count">{terminalLines.length} 条</span>
                   </div>
-                  <ScrollArea className="flex-1">
-                    <div className="p-2 font-mono text-xs leading-relaxed">
-                      {terminalLines.length === 0 ? (
-                        <p className="text-gray-600">
-                          Agent 执行命令的输出将显示在这里
-                        </p>
-                      ) : (
-                        terminalLines.map((entry, i) => (
-                          <div
-                            key={i}
-                            className={`${
-                              entry.type === 'stderr'
-                                ? 'text-red-400'
-                                : entry.type === 'stdout'
-                                  ? 'text-green-300'
-                                  : 'text-gray-500'
-                            }`}
-                          >
-                            <span className="mr-2 text-gray-600">
-                              {entry.time}
-                            </span>
-                            {entry.text}
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </ScrollArea>
+                  <div className="v-terminal-body" tabIndex={0} aria-label="终端输出">
+                    {terminalLines.length === 0 ? (
+                      <p className="v-term-empty">Agent 执行命令的输出将显示在这里</p>
+                    ) : (
+                      terminalLines.map((entry, i) => (
+                        <div
+                          key={i}
+                          className={`v-term-row is-${entry.type === 'stderr' ? 'stderr' : entry.type === 'stdout' ? 'stdout' : 'info'}`}
+                        >
+                          <span className="v-term-time">{entry.time}</span>
+                          <span className="v-term-text">{entry.text}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
-                <div className={activePanel === 'skills' ? 'h-full' : 'hidden'}>
-                  <SkillsPanel />
-                </div>
-                <div className={activePanel === 'interview' ? 'h-full' : 'hidden'}>
-                  <InterviewSettings />
-                </div>
-                <div className={activePanel === 'apikey' ? 'h-full p-4' : 'hidden'}>
-                  <h3 className="mb-3 text-sm font-semibold text-foreground">
-                    API 设置
-                  </h3>
-                  <ApiKeySettings
-                    apiKey={apiKey}
-                    e2bApiKey={e2bApiKey}
-                    qqBot={qqBot}
-                    onSave={(k, e2bK, qq) => {
-                      setApiKey(k);
-                      setE2bApiKey(e2bK);
-                      setQqBot(qq);
-                    }}
-                  />
+                <div className="v-terminal-foot">
+                  <span>{sandboxId ? 'sandbox connected' : 'no sandbox'}</span>
+                  <span className="is-ok">命令输出与会话同步 · 只读记录</span>
                 </div>
               </div>
+
+              <div className={`v-ins-panel${activePanel === 'apikey' ? ' is-active' : ''}`}>
+                <ApiKeySettings
+                  apiKey={apiKey}
+                  e2bApiKey={e2bApiKey}
+                  qqBot={qqBot}
+                  onSave={(k, e2bK, qq) => {
+                    setApiKey(k);
+                    setE2bApiKey(e2bK);
+                    setQqBot(qq);
+                  }}
+                />
+              </div>
+
+              <div className={`v-ins-panel${activePanel === 'skills' ? ' is-active' : ''}`}>
+                <SkillsPanel />
+              </div>
+
+              <div className={`v-ins-panel${activePanel === 'interview' ? ' is-active' : ''}`}>
+                <InterviewSettings />
+              </div>
             </div>
-          </div>
-        {/* 右侧状态栏 */}
-        <RightStatusBar
-          activePanel={activePanel}
-          onPanelChange={handlePanelChange}
-          sandboxId={sandboxId}
-          loading={loading}
-          logCount={logs.length}
-          terminalCount={terminalLines.length}
-          onKillSandbox={killSandbox}
-        />
+          </aside>
+
+          <RightStatusBar
+            activePanel={activePanel}
+            onPanelChange={handlePanelChange}
+            sandboxId={sandboxId}
+            loading={loading}
+            logCount={logs.length}
+            terminalCount={terminalLines.length}
+            onKillSandbox={killSandbox}
+          />
+        </section>
       </div>
 
-      {/* QQ 机器人绑定提醒弹窗（可关闭） */}
       {showQQGuide && (
-        <div
-          className="fixed inset-0 bg-black/40 flex items-center justify-center z-50"
-          onClick={() => setShowQQGuide(false)}
-        >
-          <div
-            className="bg-white rounded-xl shadow-xl w-[400px] p-5"
+        <div className="v-modal-layer" onClick={() => setShowQQGuide(false)}>
+          <section
+            className="v-modal-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="qq-guide-title"
+            aria-describedby="qq-guide-desc"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-2 mb-3">
-              <MessageCircle size={16} className="text-blue-500" />
-              <span className="font-medium text-gray-800">绑定 QQ 机器人</span>
+            <button
+              type="button"
+              className="v-icon-btn v-modal-close"
+              onClick={() => setShowQQGuide(false)}
+              title="关闭"
+              aria-label="关闭 QQ 绑定提醒"
+            >
+              <X size={16} />
+            </button>
+            <div className="v-modal-mark" aria-hidden="true">
+              <MessageCircle size={20} />
             </div>
-            <p className="text-sm text-gray-600 leading-relaxed mb-4">
-              通过 apikey 添加 qq 机器人与 QQ 号，绑定机器人
+            <div className="v-eyebrow">CONNECT / QQ</div>
+            <h2 id="qq-guide-title">让结果，主动找到你。</h2>
+            <p id="qq-guide-desc">
+              绑定 QQ 机器人之后，任务完成与重要结果可以直接送到你的聊天窗口。你仍然可以回到这里，查看完整的运行过程与交付物。
             </p>
-            <div className="flex justify-end">
+            <ul className="v-modal-points">
+              <li><CheckCircle2 size={13} aria-hidden="true" />任务完成时收到通知</li>
+              <li><CheckCircle2 size={13} aria-hidden="true" />面试提醒按你的时间表送达</li>
+              <li><CheckCircle2 size={13} aria-hidden="true" />密钥只保存在当前浏览器</li>
+            </ul>
+            <div className="v-modal-actions">
               <button
+                type="button"
+                className="v-btn v-btn-ghost"
                 onClick={() => setShowQQGuide(false)}
-                className="px-4 py-2 bg-blue-500 text-white rounded-lg text-sm hover:bg-blue-600"
               >
-                知道了
+                稍后再说
+              </button>
+              <button
+                type="button"
+                className="v-btn v-btn-primary"
+                onClick={() => {
+                  setShowQQGuide(false);
+                  setActivePanel('apikey');
+                }}
+              >
+                去绑定 QQ <ArrowUpRight size={14} />
               </button>
             </div>
-          </div>
+          </section>
         </div>
       )}
     </main>
